@@ -110,6 +110,17 @@ class _BookPageState extends State<BookPage> {
               ] else if (all == null)
                 SliverToBoxAdapter(child: SizedBox(height: 220, child: Waiting(failed: _failed, onRetry: _load)))
               else ...[
+                if (!Store.I.closed.contains('hint_rows'))
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: HintCard(
+                        icon: CupertinoIcons.lightbulb,
+                        text: 'تلميحة: اضغط مطوّلًا على أي مقطع لتنزيله أو لتعليمه مسموعًا. وأثناء الاستماع اضغط «علامة» لتحفظ الدقيقة مع لون وتعليق.',
+                        onClose: () => Store.I.closeHint('hint_rows'),
+                      ),
+                    ),
+                  ),
                 SliverToBoxAdapter(child: _tools(context, all)),
                 if (list.isEmpty)
                   const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 30), child: Nothing(CupertinoIcons.search, 'لا مقطع بهذه الكلمات.')))

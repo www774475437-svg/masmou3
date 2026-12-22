@@ -952,7 +952,7 @@ class HintCard extends StatelessWidget {
           InkWell(
             customBorder: const CircleBorder(),
             onTap: onClose,
-            child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.close_rounded, size: 22, color: mutedOf(context))),
+            child: Padding(padding: const EdgeInsets.all(8), child: Icon(CupertinoIcons.xmark, size: 19, color: mutedOf(context))),
           ),
         ]),
       ),

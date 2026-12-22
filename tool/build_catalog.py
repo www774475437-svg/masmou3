@@ -268,6 +268,9 @@ def main(src):
                 title = re.sub(r'\s+', ' ', raw)
         chapters, seen = [], {}
         for f in files:
+            # a scrap of a few seconds is not a recording
+            if secs_of(f) < 5:
+                continue
             t = clean(f.get('title'), f['name'], title) or 'المقطع %d' % (len(chapters) + 1)
             chapters.append([t, f['name'], secs_of(f), int(f.get('size') or 0)])
         # the same words on many recordings: a number tells them apart

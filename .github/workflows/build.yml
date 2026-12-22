@@ -76,3 +76,41 @@ jobs:
             masmou.apk
             masmou-old.apk
             masmou-${{ github.run_number }}.aab
+
+  # a copy that opens in the browser, to try the app before it is installed
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter create --org com.abualathari --project-name masmou --platforms web .
+      - run: rm -rf test && flutter pub get
+      - name: The page's own name and icon
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import re
+          from PIL import Image
+          p = 'web/index.html'; s = open(p, encoding='utf-8').read()
+          s = re.sub(r'<title>.*?</title>', '<title>مسموع</title>', s)
+          s = s.replace('<html>', '<html lang="ar" dir="rtl">')
+          open(p, 'w', encoding='utf-8').write(s)
+          p = 'web/manifest.json'; s = open(p, encoding='utf-8').read()
+          s = s.replace('"name": "masmou"', '"name": "مسموع"').replace('"short_name": "masmou"', '"short_name": "مسموع"').replace('#0175C2', '#1B3F63')
+          open(p, 'w', encoding='utf-8').write(s)
+          im = Image.open('assets/images/icon.png').convert('RGB')
+          for name, px in (('web/favicon.png', 64), ('web/icons/Icon-192.png', 192), ('web/icons/Icon-512.png', 512), ('web/icons/Icon-maskable-192.png', 192), ('web/icons/Icon-maskable-512.png', 512)):
+              im.resize((px, px), Image.LANCZOS).save(name)
+          PY
+      - run: flutter build web --release --base-href /masmou3/ --dart-define=BUILD=${{ github.run_number }}
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: build/web
+          force_orphan: true
+          user_name: www774475437-svg
+          user_email: www774475437-svg@users.noreply.github.com

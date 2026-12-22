@@ -20,12 +20,12 @@ class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Player.I,
+        listenable: Listenable.merge([Player.I, Store.I, Library.I]),
         builder: (context, _) {
           final p = Player.I;
           final c = p.current;
           final b = p.book;
-          if (c == null || b == null) return const SizedBox.shrink();
+          if (c == null || b == null) return const _ResumeStrip();
           final tone = toneOf(context);
           final frac = p.duration.inMilliseconds > 0 ? (p.position.inMilliseconds / p.duration.inMilliseconds).clamp(0.0, 1.0) : 0.0;
           return Padding(
@@ -91,6 +91,57 @@ class MiniPlayer extends StatelessWidget {
           );
         },
       );
+}
+
+/// Before anything is played: the book he was last in, one touch from going on.
+class _ResumeStrip extends StatelessWidget {
+  const _ResumeStrip();
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.I;
+    if (s.recent.isEmpty) return const SizedBox.shrink();
+    final r = s.recent.first;
+    final b = Library.I.byId['${r['b']}'];
+    if (b == null || s.finished(b)) return const SizedBox.shrink();
+    final frac = s.progress(b);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      child: Pulse(
+        low: 0.98,
+        child: Glass(
+          radius: 24,
+          tint: 0.92,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: () => playBook(context, b),
+            child: SizedBox(
+              height: 56,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 6, 0),
+                child: Row(children: [
+                  BookCover(b, width: 29),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(b.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.4)),
+                      Text('تابع من حيث توقفت · \u2066${(frac * 100).round().clamp(1, 99)}%\u2069', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.8, color: mutedOf(context), height: 1.4)),
+                    ]),
+                  ),
+                  IconButton(
+                    icon: Icon(CupertinoIcons.play_fill, size: 25, color: inkOf(context)),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      playBook(context, b);
+                    },
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 void openPlayer(BuildContext context) {
