@@ -141,6 +141,26 @@ class MoreTab extends StatelessWidget {
                           ),
                   ),
                 ]),
+              GroupCard(title: 'النسخ الاحتياطي', children: [
+                GroupTile(
+                  icon: CupertinoIcons.arrow_up_doc_fill,
+                  title: 'حفظ نسخة',
+                  subtitle: 'مواضع توقفك وعلاماتك وقوائمك وإحصائياتك في نص واحد تحفظه حيث تشاء',
+                  onTap: () => Share.share(s.export(), subject: 'نسخة احتياطية من مسموع'),
+                ),
+                GroupTile(
+                  icon: CupertinoIcons.arrow_down_doc_fill,
+                  title: 'استرجاع نسخة',
+                  subtitle: 'الصق النص الذي حفظته، في هذا الجوال أو في جوال آخر',
+                  onTap: () async {
+                    final text = await askText(context, 'استرجاع نسخة', hint: 'الصق هنا نص النسخة', lines: 6);
+                    if (text == null || text.isEmpty || !context.mounted) return;
+                    if (!await confirm(context, 'استرجاع النسخة', 'تحل هذه النسخة محل ما في التطبيق الآن من مواضع وعلامات وقوائم وإحصائيات.', yes: 'استرجع')) return;
+                    final ok = s.restore(text);
+                    if (context.mounted) toast(context, ok ? 'استُرجعت النسخة' : 'هذا النص ليس نسخة من «مسموع».', bad: !ok);
+                  },
+                ),
+              ]),
               GroupCard(title: 'التطبيق', children: [
                 GroupTile(
                   icon: CupertinoIcons.share,

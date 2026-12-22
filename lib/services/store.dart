@@ -310,6 +310,97 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ───────── a copy of everything, to carry to another phone ─────────
+
+  /// All that is his, as one line of text he can keep anywhere.
+  String export() => jsonEncode({
+        'app': 'masmou',
+        'v': 1,
+        'theme': themeMode,
+        'tone': tone,
+        'speed': speed,
+        'back': back,
+        'fwd': fwd,
+        'goal': goal,
+        'autoNext': autoNext,
+        'favs': favs.toList(),
+        'heard': heard.toList(),
+        'places': places,
+        'done': done,
+        'recent': recent,
+        'lists': lists,
+        'marks': marks,
+        'days': days,
+        'listenSecs': listenSecs,
+        'firstOpen': firstOpen,
+      });
+
+  /// Takes a copy made by [export] in place of what is here. False when the text is not such a copy.
+  bool restore(String text) {
+    try {
+      final m = jsonDecode(text.trim()) as Map<String, dynamic>;
+      if (m['app'] != 'masmou') return false;
+      final f = Set<String>.from((m['favs'] as List).map((e) => '$e'));
+      final h = Set<String>.from((m['heard'] as List).map((e) => '$e'));
+      final pl = <String, int>{for (final e in (m['places'] as Map).entries) '${e.key}': (e.value as num).toInt()};
+      final dn = <String, int>{for (final e in (m['done'] as Map).entries) '${e.key}': (e.value as num).toInt()};
+      final rc = [for (final r in m['recent'] as List) Map<String, dynamic>.from(r as Map)];
+      final ls = <String, List<String>>{for (final e in (m['lists'] as Map).entries) '${e.key}': [for (final x in e.value as List) '$x']};
+      final mk = [for (final r in m['marks'] as List) Map<String, dynamic>.from(r as Map)];
+      final dy = <String, int>{for (final e in (m['days'] as Map).entries) '${e.key}': (e.value as num).toInt()};
+      themeMode = (m['theme'] as num?)?.toInt() ?? themeMode;
+      tone = ((m['tone'] as num?)?.toInt() ?? tone).clamp(0, 4);
+      speed = (m['speed'] as num?)?.toDouble() ?? speed;
+      back = (m['back'] as num?)?.toInt() ?? back;
+      fwd = (m['fwd'] as num?)?.toInt() ?? fwd;
+      goal = (m['goal'] as num?)?.toInt() ?? goal;
+      autoNext = m['autoNext'] as bool? ?? autoNext;
+      listenSecs = (m['listenSecs'] as num?)?.toInt() ?? listenSecs;
+      firstOpen = (m['firstOpen'] as num?)?.toInt() ?? firstOpen;
+      favs
+        ..clear()
+        ..addAll(f);
+      heard
+        ..clear()
+        ..addAll(h);
+      places
+        ..clear()
+        ..addAll(pl);
+      done
+        ..clear()
+        ..addAll(dn);
+      recent = rc;
+      lists
+        ..clear()
+        ..addAll(ls);
+      lists.putIfAbsent(kLater, () => []);
+      marks = mk;
+      days
+        ..clear()
+        ..addAll(dy);
+      _p.setInt('theme', themeMode);
+      _p.setInt('tone', tone);
+      _p.setDouble('speed', speed);
+      _p.setInt('back', back);
+      _p.setInt('fwd', fwd);
+      _p.setInt('goal', goal);
+      _p.setBool('auto_next', autoNext);
+      _p.setInt('listen_secs', listenSecs);
+      _p.setInt('first_open', firstOpen);
+      _p.setStringList('favs', favs.toList());
+      _p.setStringList('heard', heard.toList());
+      _p.setString('done', jsonEncode(done));
+      _p.setString('listen_days', jsonEncode(days));
+      _p.setString('lists', jsonEncode(lists));
+      _p.setString('marks', jsonEncode(marks));
+      _keepPlaces();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ───────── the days he listened ─────────
 
   static String dayKey(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
