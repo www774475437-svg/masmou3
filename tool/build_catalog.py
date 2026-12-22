@@ -470,6 +470,11 @@ def main(src):
         if ov.get('a'):
             # a number stuck to the last word of a file's name was taken for the tape: the number at its head is the true one
             tapes = [c for c in chapters if re.fullmatch(r'الشريط \d+', c[0])]
+            if len(tapes) == len(chapters) and max(int(c[0].split()[1]) for c in tapes) > 1500:
+                # the uploader's own serial numbers are not the order of the lessons
+                for i, c in enumerate(chapters):
+                    c[0] = 'المقطع %d' % (i + 1)
+                tapes = []
             if len(tapes) > 2 and len(set(c[0] for c in tapes)) < len(tapes) * 0.6:
                 for i, c in enumerate(chapters):
                     if re.fullmatch(r'الشريط \d+', c[0]):
