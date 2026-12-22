@@ -143,6 +143,18 @@ SHEIKHS = [
     (r'زيد بن محمد بن هادي المدخلي', ZMD, 'زيد المدخلي', 0),
     (r'^صالح آل الشيخ$|صالح بن عبد العزيز آل الشيخ', SAS, 'صالح آل الشيخ', 0),
     (r'صالح بن محمد اللحيدان', LHD, 'اللحيدان', 0),
+    (r'عبد الله الغنيمان', 'عبد الله الغنيمان', 'الغنيمان', 1),
+    (r'سالم بن سعد الطويل', 'سالم الطويل', 'سالم الطويل', 0),
+    (r'^الشيخ عطية محمد سالم', 'عطية محمد سالم', 'عطية سالم', 1),
+    (r'عبد السلام (بن محمد )?الشويعر', 'عبد السلام الشويعر', 'الشويعر', 0),
+    (r'عبد الرحمن المحمود', 'عبد الرحمن المحمود', 'المحمود', 1),
+    (r'صالح بن عبد الله العبود', 'صالح العبود', 'العبود', 1),
+    (r'سعد بن ناصر الشثري', 'سعد الشثري', 'الشثري', 1),
+    (r'^الشيخ عبد المحسن القاسم', 'عبد المحسن القاسم', 'عبد المحسن القاسم', 0),
+    (r'عزيز بن فرحان العنزي', 'عزيز بن فرحان العنزي', 'عزيز العنزي', 0),
+    (r'خالد بن على المشيقح|خالد بن علي المشيقح', 'خالد المشيقح', 'المشيقح', 1),
+    (r'وصي الله بن محمد عباس', 'وصي الله عباس', 'وصي الله عباس', 1),
+    (r'محمد علي فركوس', 'محمد علي فركوس', 'فركوس', 1),
 ]
 SHORT = {name: short for _, name, short, _h in SHEIKHS}
 HIDDEN = {name for _, name, _s, h in SHEIKHS if h}
@@ -152,6 +164,9 @@ def who_of(creator):
     """The sheikh's clean name, or '' when the item is by someone who was not chosen."""
     c = creator if isinstance(creator, str) else ' '.join(creator or [])
     c = re.sub(r'\s+', ' ', c.replace('عبدال', 'عبد ال')).strip()
+    if ',' in c or '،' in c or ' / ' in c:
+        # a gathering of several sheikhs is nobody's own
+        return ''
     for pat, name, _s, _h in SHEIKHS:
         if re.search(pat, c):
             return name
@@ -256,11 +271,10 @@ def kind_of(title, cat, matn):
     """«b» a book explained or read; «s» a series: lectures, courses, meetings, answers."""
     if cat == FT:
         return 's'
-    if re.search(r'شرح|التعليق|تعليق|قراءة|في كتاب|متن |منظومة|تفسير|حاشية|نظم ', title) or matn:
+    if re.search(r'شرح|شروح|التعليق|تعليق|قراءة|في كتاب|متن |متون|منظومة|تفسير|حاشية|نظم |مختصر|كتاب ', title) or matn:
         return 'b'
-    if re.search(r'سلسلة|سلسة|محاضرات|محاضرة|لقاءات|برنامج|حلقات|مواعظ|كلمات|خطب|دورة|مختارات|فوائد|تلاوات|دعاء|دروس|مجالس|ندوة|مقارنة|مناهج|كيف|وقفات|هدايات|من أحكام|أحاديث من', title):
-        return 's'
-    return 'b'
+    # a name with no word of explaining or reading in it is a series of lessons or talks
+    return 's'
 
 
 def secs_of(f):
