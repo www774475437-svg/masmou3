@@ -308,6 +308,8 @@ class Library extends ChangeNotifier {
   Future<void> readAll() async {
     if (allRead) return;
     for (final b in books) {
+      // what waits for review is not in the app; it is not brought here one by one
+      if (b.hidden || b.doubt) continue;
       try {
         await chaptersOf(b);
       } catch (_) {}

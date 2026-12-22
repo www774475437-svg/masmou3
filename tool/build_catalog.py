@@ -332,6 +332,9 @@ def clean(title, name, book_title):
     m = re.match(r"^(kitab [a-z0-9' \-]+?)\s*(\d+)$", low)
     if m and m.group(1).strip() in KITAB:
         return '%s (%d)' % (KITAB[m.group(1).strip()], int(m.group(2)))
+    if not re.search('[\u0621-\u064A]', t) and tape_of(name):
+        # a label in Latin letters left by a machine says nothing
+        return tape_of(name)
     t = re.sub(r'\s*-\s*(الشيخ )?محمد بن عثيمين\s*$', '', t)
     t = re.sub(r'\s*/\s*الشيخ ابن عثيمين\s*$', '', t)
     # a number of order before the words: 001_ , 12 - , 03. , 040_
@@ -486,7 +489,9 @@ def main(src):
             taken.add(bid)
         bid = ids[ident]
         body = json.dumps({'id': bid, 'ch': chapters}, ensure_ascii=False, separators=(',', ':'))
-        for root in ('catalog', 'assets/catalog'):
+        waits = bool(who in HIDDEN or ov.get('h') or over.get('#' + who) or ov.get('q'))
+        # what waits for review does not ride in the app: its list is brought when it is opened
+        for root in ('catalog',) if waits else ('catalog', 'assets/catalog'):
             open('%s/b/%s.json' % (root, bid), 'w', encoding='utf-8').write(body)
         b = {'id': bid, 't': title, 'a': who, 'c': cat, 'o': matn, 'p': rank, 'k': kind,
              'u': 'https://archive.org/download/' + ident, 'n': len(chapters), 'd': total, 'z': sum(c[3] for c in chapters)}
