@@ -118,3 +118,13 @@ qawaid_ibn_rajab_othaimeen
 sharh_lom3at_al-i3tikad
 sharh_mandhomat_osool_fiqh
 sharh_osool
+altaabeerat_alwadihat_othaimeen
+leqa_bab_maftooh_01
+leqa_bab_maftooh_02
+leqa_bab_maftooh_03
+leqa_bab_maftooh_04
+leqa_bab_maftooh_05
+leqa_bab_maftooh_06
+leqa_bab_maftooh_09
+alsiyam_alfrou3
+Sharh_Mandhoumat_Adab

@@ -8,7 +8,7 @@ Only small text is written; the sound stays where it is published.
 """
 import glob, json, os, re, sys
 
-VERSION = 1
+VERSION = 2
 
 UTH = 'محمد بن صالح العثيمين'
 BAZ = 'عبد العزيز بن باز'
@@ -48,10 +48,12 @@ BOOKS = {
     'Qawaeed_wal_Osool': ('شرح القواعد والأصول الجامعة', US, 'السعدي', 65),
     'mukhtasar_altahreer_othaimeen': ('شرح مختصر التحرير', US, 'ابن النجار', 55),
     'nadhm_alwaraqat_othaimeen': ('شرح نظم الورقات', US, 'العمريطي', 62),
+    'altaabeerat_alwadihat_othaimeen': ('التعليق على التعبيرات الواضحات', US, '', 50),
     'qawaid_ibn_rajab_othaimeen': ('شرح قواعد ابن رجب', FQ, 'ابن رجب', 55),
     'fiqh_ibadat': ('مختصر فقه العبادات', FQ, '', 82),
     'Tacheel_Fara2ed': ('تسهيل الفرائض', FQ, '', 60),
     'Siyasa_Shariyya': ('التعليق على السياسة الشرعية', FQ, 'ابن تيمية', 58),
+    'alsiyam_alfrou3': ('التعليق على كتاب الصيام من الفروع', FQ, 'ابن مفلح', 52),
     'osool_altafseer_1': ('شرح أصول في التفسير (الشرح الأول)', UQ, '', 70),
     'osool_altafseer_2': ('شرح أصول في التفسير (الشرح الثاني)', UQ, '', 50),
     'moqadimat_altafseer': ('شرح مقدمة التفسير', UQ, 'ابن تيمية', 68),
@@ -67,7 +69,14 @@ BOOKS = {
     'noor_ala_darb': ('فتاوى نور على الدرب', FT, '', 80),
     'Fatawa_Noor_ala_Darb_Hajj': ('فتاوى نور على الدرب: الحج والعمرة', FT, '', 60),
     'leqa_bab_maftooh': ('لقاء الباب المفتوح', FT, '', 79),
+    'leqa_bab_maftooh_01': ('لقاء الباب المفتوح: الطهارة والوضوء', FT, '', 40),
+    'leqa_bab_maftooh_02': ('لقاء الباب المفتوح: التيمم والمسح على الخفين', FT, '', 40),
+    'leqa_bab_maftooh_03': ('لقاء الباب المفتوح: الأذان', FT, '', 40),
+    'leqa_bab_maftooh_04': ('لقاء الباب المفتوح: الصلاة', FT, '', 40),
+    'leqa_bab_maftooh_05': ('لقاء الباب المفتوح: أحكام المساجد', FT, '', 40),
+    'leqa_bab_maftooh_06': ('لقاء الباب المفتوح: الجمعة والعيد والكسوف', FT, '', 40),
     'leqa_bab_maftooh_07': ('لقاء الباب المفتوح: الجنائز والمقابر', FT, '', 40),
+    'leqa_bab_maftooh_09': ('لقاء الباب المفتوح: الزكاة والصدقات', FT, '', 40),
     'leqa_bab_maftooh_08': ('لقاء الباب المفتوح: جمع الصلاة وقصرها', FT, '', 40),
     'leqa_bab_maftooh_10': ('لقاء الباب المفتوح: الصيام', FT, '', 40),
     'alleqaa_shahry': ('اللقاء الشهري', FT, '', 78),
@@ -97,6 +106,7 @@ BOOKS = {
     'Sharh__Akhsar_Mokhtasarat': ('شرح أخصر المختصرات', FQ, 'ابن بلبان', 65),
     'Ata3leq_Mokhtasar': ('التعليق المختصر المفيد على كتاب التوحيد', AQ, 'محمد بن عبد الوهاب', 62),
     'Molakhas_Fiqhi': ('الملخص الفقهي', FQ, '', 75),
+    'Sharh_Mandhoumat_Adab': ('شرح منظومة الآداب الشرعية', AD, 'ابن عبد القوي', 68),
     # الألباني
     'Silsilat_Al-Huda_Wan-Noor': ('سلسلة الهدى والنور', FT, '', 85),
     'Bakiyat_Douros_Albani': ('مجالس لم تُنشر من قبل', FT, '', 40),
@@ -228,6 +238,8 @@ def clean(title, name, book_title):
     m = re.match(r'^(\d[\d\-]*)\s+(تفسير (?:الآية|الآيات) رقم)$', t)
     if m:
         t = '%s %s' % (m.group(2), m.group(1))
+    # a stray digit stuck to the last word («...العيد2») says nothing
+    t = re.sub(r'(?<=[\u0621-\u064A؟?])\d$', '', t).strip()
     bare = re.sub(r'[\s\d_\-\.()]+', '', t)
     if not bare or bare == re.sub(r'[\s\d_\-\.()]+', '', book_title):
         return tape_of(name)
