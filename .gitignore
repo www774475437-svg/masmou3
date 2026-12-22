@@ -12,3 +12,4 @@ test/
 sada.iml
 signing/
 *.jks
+__pycache__/

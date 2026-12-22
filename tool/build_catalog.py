@@ -3,12 +3,14 @@
     python3 tool/build_catalog.py ITEMS_DIR
 
 ITEMS_DIR holds one JSON per item, as https://archive.org/metadata/<identifier> returns it.
-Writes catalog/books.json and catalog/b/<id>.json, and the same under assets/catalog/.
+Writes catalog/books.json, catalog/review.json and catalog/b/<id>.json, and the same under assets/catalog/.
+tool/over.json and tool/picked.json, when there, correct a name, a section or a kind by hand,
+and say whose an item is when its uploader did not.
 Only small text is written; the sound stays where it is published.
 """
 import glob, json, os, re, sys
 
-VERSION = 2
+VERSION = 3
 
 UTH = 'محمد بن صالح العثيمين'
 BAZ = 'عبد العزيز بن باز'
@@ -122,13 +124,143 @@ KITAB = {'kitab tahara': 'كتاب الطهارة', 'kitab al-salat': 'كتاب 
          'kitab at3ima': 'كتاب الأطعمة', 'kitab aymanwa w nodor': 'كتاب الأيمان والنذور', "kitab al-jami'": 'كتاب الجامع'}
 
 
+# The sheikhs of the library: (words in the uploader's «creator», full name, short name, kept out of sight)
+KHD, BDR, SDN, AJL, JSM, USM, SHM, THR, ABD = ('عبد الكريم الخضير', 'عبد الرزاق البدر', 'وليد السعيدان', 'عبد الرحمن العجلان', 'فيصل الجاسم',
+                                               'صالح العصيمي', 'صالح السحيمي', 'محمد هشام الطاهري', 'عبد المحسن العباد')
+RAJ, ZMD, SAS, LHD = 'عبد العزيز الراجحي', 'زيد بن محمد المدخلي', 'صالح آل الشيخ', 'صالح اللحيدان'
+SHEIKHS = [
+    (r'عثيمين', UTH, 'ابن عثيمين', 0), (r'بن باز', BAZ, 'ابن باز', 0), (r'الألباني', ALB, 'الألباني', 0), (r'الفوزان', FAW, 'الفوزان', 0),
+    (r'عبد الكريم الخضير|^الشيخ الخضير حفظه الله$', KHD, 'الخضير', 0),
+    (r'عبد الرزاق بن عبد المحسن', BDR, 'عبد الرزاق البدر', 0),
+    (r'عبد المحسن العباد', ABD, 'العباد', 0),
+    (r'وليد السعيدان', SDN, 'السعيدان', 1),
+    (r'عبد الرحمن العجلان', AJL, 'العجلان', 0),
+    (r'فيصل الجاسم', JSM, 'الجاسم', 0),
+    (r'صالح العصيمي', USM, 'العصيمي', 0),
+    (r'صالح بن سعد السحيمي', SHM, 'السحيمي', 0),
+    (r'محمد هشام الطاهري', THR, 'الطاهري', 1),
+    (r'عبد العزيز الراجحي', RAJ, 'الراجحي', 0),
+    (r'زيد بن محمد بن هادي المدخلي', ZMD, 'زيد المدخلي', 0),
+    (r'^صالح آل الشيخ$|صالح بن عبد العزيز آل الشيخ', SAS, 'صالح آل الشيخ', 0),
+    (r'صالح بن محمد اللحيدان', LHD, 'اللحيدان', 0),
+]
+SHORT = {name: short for _, name, short, _h in SHEIKHS}
+HIDDEN = {name for _, name, _s, h in SHEIKHS if h}
+
+
 def who_of(creator):
+    """The sheikh's clean name, or '' when the item is by someone who was not chosen."""
     c = creator if isinstance(creator, str) else ' '.join(creator or [])
-    if 'عثيمين' in c: return UTH
-    if 'باز' in c: return BAZ
-    if 'الألباني' in c: return ALB
-    if 'الفوزان' in c: return FAW
-    return re.sub(r'^(الشيخ|الدكتور|د\.)\s+', '', c).replace('رحمه الله', '').replace('حفظه الله', '').strip()
+    c = re.sub(r'\s+', ' ', c.replace('عبدال', 'عبد ال')).strip()
+    for pat, name, _s, _h in SHEIKHS:
+        if re.search(pat, c):
+            return name
+    return ''
+
+
+def tidy(raw):
+    """An item's title as its uploader wrote it → a clean name for the book."""
+    t = re.sub(r'\(?\s*PDF\s*\+?\s*(MP3)?\s*\)?', ' ', raw or '', flags=re.I)
+    t = t.replace('\u200f', '').replace('\u200e', '').replace('ـ', '').replace('ا\u0655', 'إ').replace('ا\u0654', 'أ')
+    t = re.sub(r'\s*(رحمهما الله|رحمه الله تعالى|رحمه الله|حفظه الله تعالى|حفظه الله)', '', t)
+    t = re.sub(r'\s+', ' ', t).strip()
+    # quotes: the page direction threw the closing one to the head of the line
+    t = re.sub('[“”„‟"]', '"', t)
+    t = re.sub(r"(?<![\u0621-\u064A])'|'(?![\u0621-\u064A])", '"', t)
+    if t.startswith('"'):
+        t = t[1:].strip() + '"'
+    if t.count('"') % 2:
+        t = t + '"' if not t.endswith('"') else t[:-1]
+    out, opened = [], False
+    for ch in t:
+        if ch == '"':
+            out.append('»' if opened else '«'); opened = not opened
+        else:
+            out.append(ch)
+    t = re.sub(r'«\s+', '«', re.sub(r'\s+»', '»', ''.join(out)))
+    t = balance(t)
+    m = re.match(r'^\((\d+)\)\s*(.+)$', t)
+    if m:
+        t = '%s (%d)' % (m.group(2), int(m.group(1)))
+    # the days a course was held say nothing to the listener; the year stays when it tells two apart
+    t = re.sub(r'\s*-?\s*في الفترة\s.*$', '', t)
+    t = re.sub(r'\s*\d{1,2}\s*-\s*\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4}\s*هـ?$', '', t)
+    t = re.sub(r'\s*\d{1,2}-\d{4}/\d{1,2}/\d{1,2}\s*هـ?', '', t)
+    t = re.sub(r'(\d{4})\s*-\s*(\d{4})\s*ه(?![\u0621-\u064A])', r'\1 - \2 هـ', t)
+    t = re.sub(r'(\d{4})\s*ه(?![\u0621-\u064A])', r'\1 هـ', t)
+    t = re.sub(r'\(0+(\d+)\)', r'(\1)', t)
+    t = re.sub(r'\s+:', ':', t)
+    t = re.sub(r'\(\s+', '(', re.sub(r'\s+\)', ')', t))
+    t = t.replace('الإعتقاد', 'الاعتقاد').replace('الإعتصام', 'الاعتصام').replace('لإبن', 'لابن').replace('الاسلام', 'الإسلام')
+    return re.sub(r'\s+', ' ', t).strip(' -_.،')
+
+
+HON = r'(?:شيخ الإسلام|الإمام المجدد|الإمام|الشيخ القاضي|الشيخ|العلامة|الحافظ|المجدد)'
+LHON = r'(?:لشيخ الإسلام|للإمام المجدد|للإمام|للشيخ القاضي|للشيخ|للعلامة|للحافظ|للمجدد)'
+
+
+def split_author(t):
+    """«شرح كشف الشبهات للإمام محمد بن عبد الوهاب» → the book, and whose book it is."""
+    m = re.match(r'^(.{6,}?)\s+' + LHON + r'\s+(.{4,60})$', t)
+    if m and not re.search(r'[(«]| - |\d', m.group(2)):
+        return m.group(1).strip(), re.sub(r'^(?:' + HON + r'\s+)+', '', m.group(2)).strip()
+    m = re.match(r'^(.{6,}?)\s+ل((?:ابن|أبي|أبو)\s.{3,40})$', t)
+    if m and '(' not in m.group(2):
+        return m.group(1).strip(), re.sub(r'^أبي ', 'أبو ', m.group(2)).strip()
+    m = re.match(r'^(.{6,}?)\s+لل([\u0621-\u064A]{4,12})$', t)
+    if m and m.group(2) not in ('مذهب', 'مبتدئين', 'ناشئة', 'نساء', 'حجاج', 'مسلمين', 'مسلم', 'صائمين', 'فتوى', 'علوم'):
+        return m.group(1).strip(), 'ال' + m.group(2)
+    return t, ''
+
+
+SR, LG, MX = 'السيرة والتاريخ', 'اللغة العربية', 'متفرقات'
+SECTIONS = [
+    (FT, 'فتاوى|فتاوي|نور على الدرب|لقاء|اللقاء|لقاءات|أسئلة|مختارات|أجوبة|سؤال'),
+    (UQ, 'مقدمة التفسير|أصول التفسير|أصول في التفسير|قواعد في التفسير|القواعد في التفسير|القواعد الحسان|علوم القرآن|فضائل القرآن|حملة القرآن|'
+         'التجويد|الجزرية|تحفة الأطفال|تدبر|مقدمة في أصول|الإتقان|المحرر في علوم'),
+    (MS, 'مصطلح|البيقونية|نخبة الفكر|نزهة النظر|ألفية العراقي|ألفية الحديث|ابن الصلاح|الباعث الحثيث|الموقظة|علوم الحديث|قصب السكر|العلل|'
+         'مناهج شراح|شروح كتب السنة|الحديث التحليلي|تدريب الراوي|اللؤلؤ المكنون|ألفية السيوطي|التخريج|أحوال الأسانيد|علوم الآثار|مناهج المحدثين|غرامي صحيح'),
+    (US, 'أصول الفقه|الورقات|ورقات|قواعد الأصول|القواعد الفقهية|القواعد والأصول|مختصر التحرير|روضة الناظر|البلبل|مراقي السعود|القواعد الأصولية|'
+         'ترجيحات الأصول|مجمع الأصول|من علم الأصول|تدور عليها الأحكام|الأصول والقواعد|مقاصد الشريعة|الموافقات|في أصول الفقه'),
+    (AD, 'طالب العلم|طلب العلم|حلية|الآداب|آداب|تذكرة السامع|مكتبته|التعالم|وصية|مختصر الحقوق|النصيحة|عنوان الحكم|عنوان الحِكم|'
+         'جمل العلم|مهمات العلم|أصول العلم|أساس العلم|الدرس الواحد|اليوم الواحد|منتخب الأبواب|فضل علم السلف|فضل العلم|العلم الشرعي|أخلاق|الأدب المفرد|روضة العقلاء|كتاب العلم|النقاية|الرياض الناضرة'),
+    (FQ, 'منهج السالكين|منار السبيل|دليل الطالب|زاد المستقنع|الروض المربع|الكافي|العدة في شرح العمدة|الإقناع|أخصر المختصرات|بلوغ القاصد|'
+         'الدرر البهية|عمدة الفقه|المقنع|الملخص الفقهي|بداية المجتهد|المحلى|المغني|الفروع|عدة الباحث|هداية المحتار|ضوابط الفقهاء|ألفية الفقهاء|نيل المآرب|كشاف القناع|الناسك|المناسك|مناسك|منسك|الخرقي|فقه الإمام'),
+    (AQ, 'كتاب التوحيد|الاعتصام|أصول السنة|شرح السنة|السنة للبربهاري|كتاب الإيمان|الرد على الجهمية|الانتصار لأهل الحديث|خلق أفعال|'
+         'محمد بن عبد الوهاب|الدرر السنية|أئمة الدعوة|كتاب الفتن|كتاب السنة|الدروس المهمة|العقائد|رائية الزنجاني|شهادتي|لامية شيخ الإسلام|الأسماء والصفات|كشف شبه|رفع القبور|أصل الإسلام|عبادة الله|جماعة المسلمين|فتح الرحيم'),
+    (HD, 'البخاري|(?<![ء-ي])مسلم(?![ء-ي])|تقريب الأسانيد|الترمذي|أبي داود|النسائي|ابن ماجه|ابن ماجة|الموطأ|بلوغ المرام|عمدة الأحكام|رياض الصالحين|الأربعين|الأربعون|المحرر|مشكاة|الدارمي|'
+         'حديث|أحاديث|السنن|المنتقى|جامع العلوم|اللؤلؤ والمرجان|جوامع الأخبار|تعليم الأحب|الصحيحين|الترغيب|المسند|الجامع الصحيح|سبل السلام|نيل الأوطار|التجريد الصريح|بهجة قلوب'),
+    (TF, 'تفسير|التفسير|سورة|آية الكرسي|جزء عم|جزء تبارك|أضواء البيان|هدايات|وقفات مع'),
+    (SR, 'السيرة|سيرة|الرحيق المختوم|تاريخ|البداية والنهاية|الخلفاء|الصحابة|تراجم|زاد المعاد|أشرف البرية|الشمائل|شمائل|هدي النبي|قصص|الفصول في'),
+    (LG, 'الآجرومية|ألفية ابن مالك|النحو|قطر الندى|ملحة الإعراب|البلاغة|الصرف|لامية الأفعال|اللغة العربية'),
+    (AQ, 'عقيد|الاعتقاد|التوحيد|الواسطية|الطحاوية|التدمرية|الحموية|لمعة|كشف الشبهات|الأصول الثلاثة|ثلاثة الأصول|القواعد الأربع|نواقض الإسلام|'
+         'مسائل الجاهلية|فضل الإسلام|الأصول الستة|ستة أصول|السنة|الشريعة للآجري|الإبانة|تكفير|التكفير|نونية|الحائية|اللامية|سلم الوصول|معارج القبول|أعلام السنة|'
+         'الإيمان|القدر|الأسماء|الصفات|القواعد المثلى|الشرك|البدع|السلف|الجماعة|فتح المجيد|تطهير|الجهمية|الدين الإسلامي|الإسلام دين كامل|عن الإسلام|زيارة القبور|'
+         'الأرجوزة|ابن أبي زيد|العبودية|الفرقان بين|اقتضاء الصراط|التوسل|الوسيلة|السفارينية|الدرة المضية|شبهات|المعتزلة|الخوارج|الأشاعرة|الرافضة|أهل السنة|منهاج السنة|'
+         'تجريد|قرة عيون|القول المفيد|القول السديد|حق الله|الولاء|مسائل مستنبطة|ثلاث مسائل|الرسالة الشخصية|رسالة الإمام|رسالة الشيخ|رسائل الإمام|كلمة الإخلاص|لا إله إلا الله|منهج الحق|المحجة|منهج'),
+    (FQ, 'فقه|الفقه|العمدة|المناسك|مناسك|منسك|الناسك|الحج|الصيام|الصلاة|الطهارة|الزكاة|الجنائز|الفرائض|الرحبية|البرهانية|البيوع|النكاح|المواريث|'
+         'وظائف|الجهاد|الطبية|السياسة الشرعية|الحسبة|رفع الملام|أحكام|المعاملات|الربا|الأطعمة|اللباس|الحدود|القضاء|العمرة|الأضحية|زكاة|صيام|صلاة'),
+    (RQ, 'مواعظ|موعظة|الرقائق|الزهد|القلوب|الرمضانية|رمضان|خطب|الداء والدواء|الوابل الصيب|الفوائد|فوائد|الكبائر|دعاء|تلاوات|محاضرات|محاضرة|كلمات|'
+         'الذكر|الأذكار|الدعاء|التوبة|الصبر|الشكر|ذئبان جائعان|مجالس|دروس الحرم|دروس عامة|حلقات|نصائح|وصايا|تزكية|عدة الصابرين|إغاثة اللهفان|مدارج|الجواب الكافي|طريق الهجرتين|قيام الليل|الكلم الطيب|المتعبد|السير إلى الله|القلب|يضاعف بها الثواب|إلى أحد إخوانه'),
+]
+
+
+def sect(title):
+    for cat, words in SECTIONS:
+        if re.search(words, title):
+            return cat
+    return MX
+
+
+def kind_of(title, cat, matn):
+    """«b» a book explained or read; «s» a series: lectures, courses, meetings, answers."""
+    if cat == FT:
+        return 's'
+    if re.search(r'شرح|التعليق|تعليق|قراءة|في كتاب|متن |منظومة|تفسير|حاشية|نظم ', title) or matn:
+        return 'b'
+    if re.search(r'سلسلة|سلسة|محاضرات|محاضرة|لقاءات|برنامج|حلقات|مواعظ|كلمات|خطب|دورة|مختارات|فوائد|تلاوات|دعاء|دروس|مجالس|ندوة|مقارنة|مناهج|كيف|وقفات|هدايات|من أحكام|أحاديث من', title):
+        return 's'
+    return 'b'
 
 
 def secs_of(f):
@@ -253,12 +385,29 @@ def slug(ident):
     return s
 
 
+# Old books that are series, not one book explained
+SERIES = {'Ahadith_mina_ida3a', 'Men_a7kam_Al-Quran', 'Men_a7kam_Al-Quran_001_002', 'Qabas_Mn_3aqedah_Islameya'}
+
+
 def main(src):
+    over = {}
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in ('over.json', 'picked.json'):
+        f = os.path.join(here, name)
+        if os.path.exists(f):
+            over.update(json.load(open(f, encoding='utf-8')))
+    ids_file = os.path.join(here, 'ids.json')
+    ids = json.load(open(ids_file, encoding='utf-8')) if os.path.exists(ids_file) else {}
+    taken = set(ids.values())
     books = []
     os.makedirs('catalog/b', exist_ok=True)
     os.makedirs('assets/catalog/b', exist_ok=True)
     for old in glob.glob('catalog/b/*.json') + glob.glob('assets/catalog/b/*.json'):
         os.remove(old)
+    for ident in BOOKS:
+        if ident not in ids:
+            ids[ident] = slug(ident)
+            taken.add(ids[ident])
     for p in sorted(glob.glob(os.path.join(src, '*.json'))):
         d = json.load(open(p, encoding='utf-8'))
         m = d.get('metadata') or {}
@@ -266,18 +415,31 @@ def main(src):
         files = [f for f in d.get('files', []) if f['name'].lower().endswith(('.mp3', '.m4a')) and f.get('source') == 'original']
         if not ident or not files:
             continue
+        ov = over.get(ident) or {}
+        if ov.get('x'):
+            continue
+        who = ov.get('a') or who_of(m.get('creator'))
+        if not who:
+            continue
         files.sort(key=lambda f: natural(f['name']))
-        raw = re.sub(r'\(PDF \+ MP3\)', '', m.get('title') or '').strip()
+        raw = m.get('title') or ''
+        rank = 0
         if ident in BOOKS:
             title, cat, matn, rank = BOOKS[ident]
+            kind = 's' if cat == FT or ident in SERIES else 'b'
         else:
-            title, matn, rank = balance(raw), '', 30
-            sub = m.get('subject'); sub = sub if isinstance(sub, str) else ' '.join(sub or [])
-            cat = TF if 'تفسير' in raw else AQ if 'عقيد' in sub + raw or 'توحيد' in raw else HD if 'حديث' in sub else FQ if 'فقه' in sub else FT if 'فتاو' in sub + raw else 'متفرقات'
             mm = re.match(r'^(\d{3})_Tafseer', ident)
-            if mm:
+            if mm and who == UTH:
+                title, matn, cat, kind = re.sub(r'\s+', ' ', re.sub(r'\(PDF \+ MP3\)', '', raw)).strip(), '', TF, 'b'
                 rank = 40 - int(mm.group(1)) / 10.0
-                title = re.sub(r'\s+', ' ', raw)
+            else:
+                title, matn = split_author(tidy(raw))
+                cat = sect(title)
+                kind = kind_of(title, cat, matn)
+                if mm:
+                    # a commentary uploaded surah by surah stays in the order of the Qur'an
+                    rank = 30 - int(mm.group(1)) / 20.0
+        title, cat, matn, kind = ov.get('t', title), ov.get('c', cat), ov.get('o', matn), ov.get('k', kind)
         chapters, seen = [], {}
         for f in files:
             # a scrap of a few seconds is not a recording
@@ -285,6 +447,8 @@ def main(src):
                 continue
             t = clean(f.get('title'), f['name'], title) or 'المقطع %d' % (len(chapters) + 1)
             chapters.append([t, f['name'], secs_of(f), int(f.get('size') or 0)])
+        if not chapters:
+            continue
         # the same words on many recordings: a number tells them apart
         counts = {}
         for c in chapters:
@@ -293,18 +457,54 @@ def main(src):
             if counts[c[0]] > 1:
                 seen[c[0]] = seen.get(c[0], 0) + 1
                 c[0] = '%s (%d)' % (c[0], seen[c[0]])
-        bid = slug(ident)
+        total = sum(c[2] for c in chapters)
+        if not rank:
+            # the longer works of a sheikh come first among his own
+            rank = (30 if kind == 'b' else 22) + min(7, int(total / 3600 / 12))
+        rank = ov.get('p', rank)
+        if ident not in ids:
+            # a book keeps its id for ever: the listener's place in it is kept under it
+            bid, n = slug(ident), 1
+            while bid in taken:
+                n += 1
+                bid = '%s-%d' % (slug(ident), n)
+            ids[ident] = bid
+            taken.add(bid)
+        bid = ids[ident]
         body = json.dumps({'id': bid, 'ch': chapters}, ensure_ascii=False, separators=(',', ':'))
         for root in ('catalog', 'assets/catalog'):
             open('%s/b/%s.json' % (root, bid), 'w', encoding='utf-8').write(body)
-        books.append({'id': bid, 't': title, 'a': who_of(m.get('creator')), 'c': cat, 'o': matn, 'p': rank,
-                      'u': 'https://archive.org/download/' + ident, 'n': len(chapters),
-                      'd': sum(c[2] for c in chapters), 'z': sum(c[3] for c in chapters)})
+        b = {'id': bid, 't': title, 'a': who, 'c': cat, 'o': matn, 'p': rank, 'k': kind,
+             'u': 'https://archive.org/download/' + ident, 'n': len(chapters), 'd': total, 'z': sum(c[3] for c in chapters)}
+        if who in HIDDEN or ov.get('h') or over.get('#' + who):
+            b['h'] = 1
+        if ov.get('q'):
+            b['q'] = 1
+        books.append(b)
+    json.dump(ids, open(ids_file, 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
     books.sort(key=lambda b: -b['p'])
-    out = json.dumps({'v': VERSION, 'books': books}, ensure_ascii=False, separators=(',', ':'))
+    # two works of one sheikh under one name: a number tells them apart
+    names = {}
+    for b in books:
+        names.setdefault((b['a'], b['t']), []).append(b)
+    for same in names.values():
+        if len(same) > 1:
+            for i, b in enumerate(same):
+                b['t'] = '%s (%d)' % (b['t'], i + 1)
+    # what everyone sees, and apart from it what waits for the owner's eye: kept out of sight, or in doubt
+    seen_by_all = [b for b in books if not b.get('h') and not b.get('q')]
+    waiting = [b for b in books if b.get('h') or b.get('q')]
+    short = {n: s for n, s in SHORT.items() if any(b['a'] == n for b in books)}
+    for b in books:
+        if b['a'] not in short and over.get('@' + b['a']):
+            short[b['a']] = over['@' + b['a']]
+    out = json.dumps({'v': VERSION, 'who': short, 'books': seen_by_all}, ensure_ascii=False, separators=(',', ':'))
+    rev = json.dumps({'v': VERSION, 'books': waiting}, ensure_ascii=False, separators=(',', ':'))
     for root in ('catalog', 'assets/catalog'):
         open(root + '/books.json', 'w', encoding='utf-8').write(out)
-    print(len(books), 'books,', sum(b['n'] for b in books), 'recordings,', round(sum(b['d'] for b in books) / 3600), 'hours')
+        open(root + '/review.json', 'w', encoding='utf-8').write(rev)
+    for name, bs in (('seen', seen_by_all), ('waiting', waiting)):
+        print(name, len(bs), 'books,', sum(b['n'] for b in bs), 'recordings,', round(sum(b['d'] for b in bs) / 3600), 'hours')
 
 
 if __name__ == '__main__':
