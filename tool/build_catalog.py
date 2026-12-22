@@ -327,6 +327,7 @@ def clean(title, name, book_title):
     if not t or re.search(r'[À-ÿ]{3}', t):
         return tape_of(name)
     t = t.replace('\u200f', '').replace('\u200e', '').replace('ـ', '')
+    t = re.sub(r'(?i)[_\s-]*up[_\s-]*by[_\s-]*[a-z0-9_]+', '', t)
     t = re.sub(r'\s+', ' ', t)
     low = t.lower()
     m = re.match(r"^(kitab [a-z0-9' \-]+?)\s*(\d+)$", low)
@@ -466,6 +467,14 @@ def main(src):
             chapters.append([t, f['name'], secs_of(f), int(f.get('size') or 0)])
         if not chapters:
             continue
+        if ov.get('a'):
+            # a number stuck to the last word of a file's name was taken for the tape: the number at its head is the true one
+            tapes = [c for c in chapters if re.fullmatch(r'الشريط \d+', c[0])]
+            if len(tapes) > 2 and len(set(c[0] for c in tapes)) < len(tapes) * 0.6:
+                for i, c in enumerate(chapters):
+                    if re.fullmatch(r'الشريط \d+', c[0]):
+                        mm2 = re.match(r'^\D{0,3}(\d+)', c[1])
+                        c[0] = 'المقطع %d' % (int(mm2.group(1)) if mm2 else i + 1)
         # the same words on many recordings: a number tells them apart
         counts = {}
         for c in chapters:
@@ -508,8 +517,14 @@ def main(src):
         names.setdefault((b['a'], b['t']), []).append(b)
     for same in names.values():
         if len(same) > 1:
-            for i, b in enumerate(same):
-                b['t'] = '%s (%d)' % (b['t'], i + 1)
+            shown = [b for b in same if not b.get('h') and not b.get('q')]
+            if len(shown) == 1:
+                # the one everyone sees keeps its name; those that wait are numbered after it
+                for i, b in enumerate([b for b in same if b is not shown[0]]):
+                    b['t'] = '%s (%d)' % (b['t'], i + 2)
+            else:
+                for i, b in enumerate(same):
+                    b['t'] = '%s (%d)' % (b['t'], i + 1)
     # what everyone sees, and apart from it what waits for the owner's eye: kept out of sight, or in doubt
     seen_by_all = [b for b in books if not b.get('h') and not b.get('q')]
     waiting = [b for b in books if b.get('h') or b.get('q')]
