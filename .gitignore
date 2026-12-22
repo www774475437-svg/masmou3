@@ -1,0 +1,14 @@
+build/
+.dart_tool/
+.flutter-plugins*
+pubspec.lock
+android/
+ios/
+web/
+*.iml
+.idea/
+assets/images/logo_src.jpg
+test/
+sada.iml
+signing/
+*.jks
