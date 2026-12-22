@@ -63,6 +63,8 @@ Future<void> seedShots() async {
 Future<void> openShot(BuildContext context, NavigatorState nav) async {
   final shot = _q['shot'] ?? '';
   final lib = Library.I;
+  exploreLens.value = int.tryParse(_q['lens'] ?? '0') ?? 0;
+  if (_q['review'] == '1') await lib.setReview(true);
   if (shot.isEmpty || lib.books.isEmpty) return;
   final b = lib.books[int.tryParse(_q['book'] ?? '0') ?? 0];
   await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -72,9 +74,9 @@ Future<void> openShot(BuildContext context, NavigatorState nav) async {
     case 'book':
       page = BookPage(b);
     case 'cat':
-      page = CatPage(lib.cats.first);
+      page = CatPage(lib.cats[int.tryParse(_q['cat'] ?? '0') ?? 0]);
     case 'author':
-      page = AuthorPage(lib.authors.first);
+      page = AuthorPage(lib.authors[int.tryParse(_q['who'] ?? '0') ?? 0]);
     case 'stats':
       page = const StatsPage();
     case 'search':

@@ -176,10 +176,58 @@ class MoreTab extends StatelessWidget {
               Center(child: Text('المطوّر', style: TextStyle(fontSize: 12.5, color: mutedOf(context)))),
               Center(child: Text('أبو عبد الرحمن الأثري', style: TextStyle(fontFamily: 'Ruqaa', fontSize: 22, color: inkOf(context), height: 1.7))),
               const SizedBox(height: 4),
-              Center(child: Text('مسموع $kVersion ($kBuild) · ${Library.I.books.length} كتابًا', style: TextStyle(fontSize: 12.5, color: mutedOf(context)))),
+              const _VersionLine(),
+              if (Library.I.review)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: GroupCard(title: 'وضع المراجعة', children: [
+                    GroupTile(
+                      icon: CupertinoIcons.eye_fill,
+                      title: 'إظهار المخفي والمشكوك',
+                      subtitle: '${Library.I.books.where((b) => b.hidden).length} مخفي · ${Library.I.books.where((b) => b.doubt).length} مشكوك، على هذا الجهاز فقط',
+                      trailing: Switch(value: true, onChanged: (_) => Library.I.setReview(false)),
+                    ),
+                  ]),
+                ),
             ],
           );
         },
+      );
+}
+
+/// The line of the version. Fifteen touches on it open the owner's review mode on this phone.
+class _VersionLine extends StatefulWidget {
+  const _VersionLine();
+  @override
+  State<_VersionLine> createState() => _VersionLineState();
+}
+
+class _VersionLineState extends State<_VersionLine> {
+  int _n = 0;
+  DateTime _last = DateTime(2000);
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          final now = DateTime.now();
+          _n = now.difference(_last).inSeconds > 3 ? 1 : _n + 1;
+          _last = now;
+          if (_n >= 15 && !Library.I.review) {
+            _n = 0;
+            HapticFeedback.mediumImpact();
+            Library.I.setReview(true);
+            toast(context, 'فُتح وضع المراجعة');
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Center(
+            child: ListenableBuilder(
+              listenable: Library.I,
+              builder: (context, _) => Text('مسموع $kVersion ($kBuild) · ${worksOf(Library.I.books)}', style: TextStyle(fontSize: 12.5, color: mutedOf(context))),
+            ),
+          ),
+        ),
       );
 }
 

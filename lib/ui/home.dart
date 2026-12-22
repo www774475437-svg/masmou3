@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,7 +34,12 @@ class HomeTab extends StatelessWidget {
         }
         final recent = Store.I.recent.where((r) => lib.byId['${r['b']}'] != null && !Store.I.finished(lib.byId['${r['b']}']!)).take(10).toList();
         final first = lib.books.isEmpty ? null : lib.books.first;
-        final shelves = lib.cats.where((c) => (lib.byCat[c]?.length ?? 0) >= 2).toList();
+        final kitabs = lib.pick(lib.kitabs, 14), sets = lib.pick(lib.sets, 14);
+        void open(int lens) {
+          exploreLens.value = lens;
+          onExplore();
+        }
+
         return RefreshIndicator(
           color: toneOf(context),
           edgeOffset: top,
@@ -73,28 +76,26 @@ class HomeTab extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
-                  _Figure('${lib.books.length}', 'كتابًا وشرحًا', CupertinoIcons.book),
+                  _Figure('${lib.books.length}', 'كتابًا وسلسلة', CupertinoIcons.book),
                   const SizedBox(width: 10),
                   _Figure(fig(lib.books.fold<int>(0, (a, b) => a + b.n)), 'مقطعًا', CupertinoIcons.waveform),
                   const SizedBox(width: 10),
                   _Figure(fig((lib.books.fold<int>(0, (a, b) => a + b.secs) / 3600).round()), 'ساعة', CupertinoIcons.clock),
                 ]),
               ),
-              for (final c in shelves) ...[
-                SectionHead(c, onAll: () => push(context, CatPage(c))),
-                SizedBox(
-                  height: 236,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: math.min(lib.byCat[c]!.length, 12),
-                    separatorBuilder: (_, __) => const SizedBox(width: 14),
-                    itemBuilder: (_, i) => _ShelfBook(lib.byCat[c]![i]),
-                  ),
-                ),
+              // four places, never mixed: the books, the series, the sheikhs, the sections
+              if (kitabs.isNotEmpty) ...[
+                SectionHead(kKitabs, onAll: () => open(0)),
+                _Shelf(kitabs),
               ],
-              SectionHead('المشايخ', onAll: onExplore),
+              if (sets.isNotEmpty) ...[
+                SectionHead(kSets, onAll: () => open(1)),
+                _Shelf(sets),
+              ],
+              SectionHead('المشايخ', onAll: () => open(2)),
               RowsCard(indent: 75, children: [for (final a in lib.authors.take(6)) AuthorTile(a)]),
+              SectionHead('الأقسام', onAll: () => open(3)),
+              const CatGrid(),
             ],
           ),
         );
@@ -351,6 +352,23 @@ class _Figure extends StatelessWidget {
 }
 
 /// A book standing on a shelf of its section.
+/// A row of covers that slides sideways.
+class _Shelf extends StatelessWidget {
+  final List<Book> books;
+  const _Shelf(this.books);
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 236,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: books.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 14),
+          itemBuilder: (_, i) => _ShelfBook(books[i]),
+        ),
+      );
+}
+
 class _ShelfBook extends StatelessWidget {
   final Book b;
   const _ShelfBook(this.b);

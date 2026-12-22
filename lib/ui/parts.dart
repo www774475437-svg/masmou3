@@ -322,7 +322,7 @@ String shortName(String who) {
     'محمد ناصر الدين الألباني': 'الألباني',
     'صالح بن فوزان الفوزان': 'الفوزان',
   };
-  return known[who] ?? who;
+  return Library.I.short[who] ?? known[who] ?? who;
 }
 
 /// The thin line of how much of a book was heard.
@@ -369,6 +369,7 @@ class BookTile extends StatelessWidget {
               const SizedBox(height: 2),
               Text(b.who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: toneOf(context), height: 1.5)),
               const SizedBox(height: 2),
+              if (b.hidden || b.doubt) Padding(padding: const EdgeInsets.only(bottom: 3), child: ReviewMarks(b)),
               if (done)
                 Row(children: [
                   const Icon(CupertinoIcons.checkmark_circle_fill, size: 14, color: kGreen),
@@ -393,6 +394,71 @@ class BookTile extends StatelessWidget {
   }
 }
 
+/// The marks of the review mode on a book: «مخفي» kept out of sight, «مشكوك» waiting to be checked.
+class ReviewMarks extends StatelessWidget {
+  final Book b;
+  const ReviewMarks(this.b, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget mark(String t, Color c) => Container(
+          margin: const EdgeInsetsDirectional.only(end: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
+          decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
+          child: Text(t, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: c, height: 1.5)),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (b.doubt) mark('مشكوك', const Color(0xFFC77700)),
+      if (b.hidden) mark('مخفي', const Color(0xFF8E8E93)),
+    ]);
+  }
+}
+
+/// A long list of books in one white card, each row built only when it is scrolled to.
+class BookRows extends StatelessWidget {
+  final List<Book> books;
+  const BookRows(this.books, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: DecoratedSliver(
+        decoration: BoxDecoration(color: dark ? const Color(0xFF1C1C1E) : Colors.white, borderRadius: BorderRadius.circular(26)),
+        sliver: SliverList.builder(
+          itemCount: books.length,
+          itemBuilder: (_, i) => Material(
+            type: MaterialType.transparency,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (i > 0) Padding(padding: const EdgeInsetsDirectional.only(start: 84, end: 16), child: Container(height: 0.6, color: dark ? Colors.white12 : const Color(0x1F3C3C43))),
+              ClipRRect(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(i == 0 ? 26 : 0), bottom: Radius.circular(i == books.length - 1 ? 26 : 0)),
+                child: BookTile(books[i]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The name of a kind above its list, with how many it holds.
+class KindHead extends StatelessWidget {
+  final String title, count;
+  const KindHead(this.title, this.count, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Expanded(child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.3))),
+          Text(count, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mutedOf(context))),
+        ]),
+      );
+}
+
+const kKitabs = 'الكتب الصوتية';
+const kSets = 'السلاسل والمجموعات';
+
 /// One sheikh in a list.
 class AuthorTile extends StatelessWidget {
   final Author a;
@@ -412,7 +478,7 @@ class AuthorTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, height: 1.45)),
                 const SizedBox(height: 3),
-                Text('${booksOf(a.books.length)} · ${hoursOf(a.secs)}', style: TextStyle(fontSize: 12.8, color: mutedOf(context))),
+                Text('${worksOf(a.books)} · ${hoursOf(a.secs)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.8, color: mutedOf(context))),
               ]),
             ),
             Icon(CupertinoIcons.chevron_left, size: 17, color: mutedOf(context)),

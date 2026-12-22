@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Where the list of books is kept outside the app, so a book can be added or the place of its
 /// sound changed without a new version. Small text files only; the sound itself is never there.
@@ -47,6 +48,12 @@ class Chapter {
 class Book {
   final String id, title, who, cat, base, about, matn;
   final int n, secs, bytes, rank;
+
+  /// A book explained or read, or a series: lectures, courses, meetings, answers.
+  final bool series;
+
+  /// Kept out of sight, or waiting for the owner's eye; both are seen in the review mode only.
+  final bool hidden, doubt;
   late final String key = norm('$title $who $cat $matn');
   List<Chapter>? chapters;
   Book.from(Map<String, dynamic> m)
@@ -60,7 +67,10 @@ class Book {
         n = (m['n'] as num?)?.toInt() ?? 0,
         secs = (m['d'] as num?)?.toInt() ?? 0,
         bytes = (m['z'] as num?)?.toInt() ?? 0,
-        rank = (m['p'] as num?)?.toInt() ?? 0;
+        rank = (m['p'] as num?)?.toInt() ?? 0,
+        series = m['k'] == 's',
+        hidden = m['h'] == 1,
+        doubt = m['q'] == 1;
 
   String urlOf(Chapter c) => c.file.startsWith('http') ? c.file : '$base/${Uri.encodeComponent(c.file)}';
 }
@@ -72,6 +82,8 @@ class Author {
   Author(this.name);
   int get secs => books.fold(0, (a, b) => a + b.secs);
   int get lessons => books.fold(0, (a, b) => a + b.n);
+  List<Book> get kitabs => [for (final b in books) if (!b.series) b];
+  List<Book> get sets => [for (final b in books) if (b.series) b];
 }
 
 /// The library: every book, grouped by section and by sheikh. It opens at once from what came with
@@ -83,6 +95,16 @@ class Library extends ChangeNotifier {
   bool ready = false, failed = false;
   int version = 0;
   List<Book> books = [];
+
+  /// The two kinds, each in its own list and never mixed: books that are listened to, and series.
+  List<Book> kitabs = [], sets = [];
+
+  /// A sheikh's name as it is said in a narrow place.
+  final Map<String, String> short = {};
+
+  /// The owner's review mode: what is kept out of sight or in doubt is shown too, with a mark on it.
+  bool review = false;
+  Map<String, dynamic>? _main, _waiting;
   final Map<String, Book> byId = {};
   final Map<String, List<Book>> byCat = {};
   final List<Author> authors = [];
@@ -108,7 +130,12 @@ class Library extends ChangeNotifier {
           }
         } catch (_) {}
       }
-      _take(data);
+      _main = data;
+      try {
+        review = (await SharedPreferences.getInstance()).getBool('review') ?? false;
+      } catch (_) {}
+      if (review) await _readWaiting();
+      _build();
       ready = true;
     } catch (_) {
       failed = true;
@@ -117,9 +144,82 @@ class Library extends ChangeNotifier {
     refresh();
   }
 
-  void _take(Map<String, dynamic> data) {
+  /// The list of what waits for review: from the app, or a newer one kept on the phone.
+  Future<void> _readWaiting() async {
+    try {
+      var data = jsonDecode(await rootBundle.loadString('assets/catalog/review.json')) as Map<String, dynamic>;
+      if (!kIsWeb && _dir.isNotEmpty) {
+        final f = File('$_dir/review.json');
+        if (f.existsSync()) {
+          final newer = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+          if (((newer['v'] as num?) ?? 0) > ((data['v'] as num?) ?? 0)) data = newer;
+        }
+      }
+      _waiting = data;
+    } catch (_) {}
+  }
+
+  /// Turns the review mode on or off; it lives on this phone only.
+  Future<void> setReview(bool on) async {
+    review = on;
+    try {
+      await (await SharedPreferences.getInstance()).setBool('review', on);
+    } catch (_) {}
+    if (on && _waiting == null) await _readWaiting();
+    _build();
+    notifyListeners();
+    if (on) refresh();
+  }
+
+  /// By rank, and where two are equal the order they came in is kept.
+  List<Book> _byRank(List<Book> l) {
+    final at = {for (var i = 0; i < l.length; i++) l[i]: i};
+    return [...l]..sort((a, b) {
+        final r = b.rank.compareTo(a.rank);
+        return r != 0 ? r : at[a]!.compareTo(at[b]!);
+      });
+  }
+
+  /// One from each sheikh in turn, so a shelf of a few shows more than one name.
+  List<Book> pick(List<Book> src, int n) {
+    final by = <String, List<Book>>{};
+    for (final b in src) {
+      by.putIfAbsent(b.who, () => []).add(b);
+    }
+    final out = <Book>[];
+    for (var round = 0; out.length < n && round < n; round++) {
+      var any = false;
+      for (final l in by.values) {
+        if (round < l.length && out.length < n) {
+          out.add(l[round]);
+          any = true;
+        }
+      }
+      if (!any) break;
+    }
+    return out;
+  }
+
+  void _build() {
+    final data = _main!;
     version = (data['v'] as num?)?.toInt() ?? 0;
-    books = [for (final m in data['books'] as List) Book.from(Map<String, dynamic>.from(m as Map))];
+    final old = byId.isEmpty ? const <String, Book>{} : Map<String, Book>.from(byId);
+    books = [
+      for (final m in data['books'] as List) Book.from(Map<String, dynamic>.from(m as Map)),
+      if (review && _waiting != null)
+        for (final m in _waiting!['books'] as List) Book.from(Map<String, dynamic>.from(m as Map)),
+    ];
+    // nothing kept out of sight or in doubt is ever shown outside the review mode
+    if (!review) books.removeWhere((b) => b.hidden || b.doubt);
+    if (review) books = _byRank(books);
+    for (final b in books) {
+      b.chapters = old[b.id]?.chapters;
+    }
+    kitabs = [for (final b in books) if (!b.series) b];
+    sets = [for (final b in books) if (b.series) b];
+    short.clear();
+    final names = data['who'];
+    if (names is Map) names.forEach((k, v) => short['$k'] = '$v');
     byId
       ..clear()
       ..addEntries(books.map((b) => MapEntry(b.id, b)));
@@ -147,9 +247,23 @@ class Library extends ChangeNotifier {
       if (r.statusCode != 200) return;
       final text = utf8.decode(r.bodyBytes);
       final data = jsonDecode(text) as Map<String, dynamic>;
-      if (((data['v'] as num?) ?? 0) <= version) return;
-      if (_dir.isNotEmpty) File('$_dir/books.json').writeAsStringSync(text);
-      _take(data);
+      if (((data['v'] as num?) ?? 0) > version) {
+        if (_dir.isNotEmpty) File('$_dir/books.json').writeAsStringSync(text);
+        _main = data;
+        _build();
+        notifyListeners();
+      }
+    } catch (_) {}
+    if (!review) return;
+    try {
+      final r = await http.get(Uri.parse('$kRemote/review.json')).timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return;
+      final text = utf8.decode(r.bodyBytes);
+      final data = jsonDecode(text) as Map<String, dynamic>;
+      if (((data['v'] as num?) ?? 0) <= ((_waiting?['v'] as num?) ?? 0)) return;
+      if (_dir.isNotEmpty) File('$_dir/review.json').writeAsStringSync(text);
+      _waiting = data;
+      _build();
       notifyListeners();
     } catch (_) {}
   }
@@ -236,6 +350,28 @@ String lessonsOf(int n) {
   if (n == 2) return 'مقطعان';
   if (n <= 10) return '$n مقاطع';
   return '$n مقطعًا';
+}
+
+String titlesOf(int n) {
+  if (n == 1) return 'عنوان واحد';
+  if (n == 2) return 'عنوانان';
+  if (n <= 10) return '$n عناوين';
+  return '$n عنوانًا';
+}
+
+String setsOf(int n) {
+  if (n == 1) return 'سلسلة واحدة';
+  if (n == 2) return 'سلسلتان';
+  if (n <= 10) return '$n سلاسل';
+  return '$n سلسلة';
+}
+
+/// «12 كتابًا · 3 سلاسل», each kind by its own name.
+String worksOf(Iterable<Book> l) {
+  final s = l.where((b) => b.series).length, k = l.length - s;
+  if (k == 0) return setsOf(s);
+  if (s == 0) return booksOf(k);
+  return '${booksOf(k)} · ${setsOf(s)}';
 }
 
 String booksOf(int n) {

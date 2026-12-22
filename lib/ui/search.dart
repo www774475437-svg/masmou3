@@ -24,7 +24,7 @@ class _SearchPageState extends State<SearchPage> {
   int _kind = 0;
   Timer? _wait;
 
-  static const _kinds = ['الكل', 'الكتب', 'المشايخ', 'الأقسام', 'المقاطع'];
+  static const _kinds = ['الكل', 'الكتب الصوتية', 'السلاسل', 'المشايخ', 'الأقسام', 'المقاطع'];
   static const _try = ['التوحيد', 'رياض الصالحين', 'الصلاة', 'الصيام', 'الحج', 'النكاح', 'البيوع', 'طلب العلم', 'التفسير', 'الإخلاص'];
 
   @override
@@ -59,12 +59,13 @@ class _SearchPageState extends State<SearchPage> {
     bool hit(String key) => words.every(key.contains);
 
     final books = q.isEmpty ? <Book>[] : lib.books.where((b) => hit(b.key)).toList();
+    final kitabs = [for (final b in books) if (!b.series) b], sets = [for (final b in books) if (b.series) b];
     final authors = q.isEmpty ? <Author>[] : lib.authors.where((a) => hit(norm('${a.name} ${shortName(a.name)}'))).toList();
     final cats = q.isEmpty ? <String>[] : lib.cats.where((c) => hit(norm(c))).toList();
     final chapters = <(Book, Chapter)>[];
     var more = false;
-    if (q.length >= 2 && (_kind == 0 || _kind == 4)) {
-      final cap = _kind == 4 ? 200 : 30;
+    if (q.length >= 2 && (_kind == 0 || _kind == 5)) {
+      final cap = _kind == 5 ? 200 : 30;
       outer:
       for (final b in lib.books) {
         final ch = b.chapters;
@@ -134,21 +135,25 @@ class _SearchPageState extends State<SearchPage> {
                 ),
             ]),
           ] else ...[
-            Pills<int>(scroll: true, values: const [0, 1, 2, 3, 4], selected: _kind, label: (i) => _kinds[i], onChanged: (i) => setState(() => _kind = i)),
+            Pills<int>(scroll: true, values: const [0, 1, 2, 3, 4, 5], selected: _kind, label: (i) => _kinds[i], onChanged: (i) => setState(() => _kind = i)),
             if (nothing)
               Padding(
                 padding: const EdgeInsets.only(top: 50),
                 child: Nothing(CupertinoIcons.search, lib.allRead ? 'لم نجد شيئًا بهذه الكلمات.\nجرّب كلمة أقصر أو اسم الكتاب.' : 'لم نجد في أسماء الكتب.\nيُبحث الآن في أسماء المقاطع…'),
               ),
-            if ((_kind == 0 || _kind == 1) && books.isNotEmpty) ...[
-              SectionHead('الكتب (${books.length})'),
-              RowsCard(children: [for (final b in books.take(_kind == 1 ? 200 : 8)) BookTile(b)]),
+            if ((_kind == 0 || _kind == 1) && kitabs.isNotEmpty) ...[
+              SectionHead('$kKitabs (${kitabs.length})'),
+              RowsCard(children: [for (final b in kitabs.take(_kind == 1 ? 150 : 6)) BookTile(b)]),
             ],
-            if ((_kind == 0 || _kind == 2) && authors.isNotEmpty) ...[
+            if ((_kind == 0 || _kind == 2) && sets.isNotEmpty) ...[
+              SectionHead('$kSets (${sets.length})'),
+              RowsCard(children: [for (final b in sets.take(_kind == 2 ? 150 : 6)) BookTile(b)]),
+            ],
+            if ((_kind == 0 || _kind == 3) && authors.isNotEmpty) ...[
               const SectionHead('المشايخ'),
               RowsCard(indent: 75, children: [for (final a in authors) AuthorTile(a)]),
             ],
-            if ((_kind == 0 || _kind == 3) && cats.isNotEmpty) ...[
+            if ((_kind == 0 || _kind == 4) && cats.isNotEmpty) ...[
               const SectionHead('الأقسام'),
               RowsCard(indent: 66, children: [
                 for (final c in cats)
@@ -166,11 +171,11 @@ class _SearchPageState extends State<SearchPage> {
                   ),
               ]),
             ],
-            if ((_kind == 0 || _kind == 4) && chapters.isNotEmpty) ...[
+            if ((_kind == 0 || _kind == 5) && chapters.isNotEmpty) ...[
               SectionHead(more ? 'المقاطع (أول ${chapters.length})' : 'المقاطع (${chapters.length})'),
               RowsCard(indent: 62, children: [for (final (b, c) in chapters) _Hit(b, c)]),
             ],
-            if (_kind == 4 && !lib.allRead)
+            if (_kind == 5 && !lib.allRead)
               Padding(
                 padding: const EdgeInsets.only(top: 20),
                 child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: toneOf(context)))),
