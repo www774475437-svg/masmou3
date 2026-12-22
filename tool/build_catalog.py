@@ -441,6 +441,8 @@ def main(src):
             continue
         files.sort(key=lambda f: natural(f['name']))
         raw = m.get('title') or ''
+        if isinstance(raw, list):
+            raw = raw[0] if raw else ''
         rank = 0
         if ident in BOOKS:
             title, cat, matn, rank = BOOKS[ident]
