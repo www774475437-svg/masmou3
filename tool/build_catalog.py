@@ -482,6 +482,9 @@ def main(src):
                     if re.fullmatch(r'الشريط \d+', c[0]):
                         mm2 = re.match(r'^\D{0,3}(\d+)', c[1])
                         c[0] = 'المقطع %d' % (int(mm2.group(1)) if mm2 else i + 1)
+        if ov.get('so'):
+            # the names begin differently, the tape numbers are true: they give the order
+            chapters.sort(key=lambda c: int(re.search(r'\d+', c[0]).group()))
         # the same words on many recordings: a number tells them apart
         counts = {}
         for c in chapters:
