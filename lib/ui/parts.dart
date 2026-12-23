@@ -209,6 +209,8 @@ class _BarsState extends State<Bars> with SingleTickerProviderStateMixin {
 /// The sign and the colour of a section; the cover of every book in it takes the same colour.
 (IconData, Color) lookOf(String cat) {
   switch (cat) {
+    case 'الكتب المقروءة':
+      return (CupertinoIcons.headphones, const Color(0xFF7A5A1E));
     case 'العقيدة':
       return (CupertinoIcons.shield_fill, const Color(0xFF1F4E79));
     case 'التفسير':

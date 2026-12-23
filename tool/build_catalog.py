@@ -484,7 +484,19 @@ def main(src):
                         c[0] = 'المقطع %d' % (int(mm2.group(1)) if mm2 else i + 1)
         if ov.get('so'):
             # the names begin differently, the tape numbers are true: they give the order
-            chapters.sort(key=lambda c: int(re.search(r'\d+', c[0]).group()))
+            if ov['so'] == 2:
+                # the number stands between brackets in the middle of the file's name
+                num = lambda c: int(re.search(r'[\[({]\s*(\d+)', c[1]).group(1))
+            else:
+                num = lambda c: int(re.search(r'\d+', c[0]).group())
+            chapters.sort(key=num)
+            if ov['so'] == 2:
+                for i, c in enumerate(chapters):
+                    c[0] = 'المقطع %d' % (i + 1)
+        if ov.get('seq'):
+            # the numbers in the names are pages, not tapes
+            for i, c in enumerate(chapters):
+                c[0] = 'المجلس %d' % (i + 1)
         # the same words on many recordings: a number tells them apart
         counts = {}
         for c in chapters:
