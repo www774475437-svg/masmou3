@@ -10,7 +10,7 @@ Only small text is written; the sound stays where it is published.
 """
 import glob, json, os, re, sys
 
-VERSION = 3
+VERSION = 4
 
 UTH = 'محمد بن صالح العثيمين'
 BAZ = 'عبد العزيز بن باز'
@@ -554,8 +554,17 @@ def main(src):
     for b in books:
         if b['a'] not in short and over.get('@' + b['a']):
             short[b['a']] = over['@' + b['a']]
-    out = json.dumps({'v': VERSION, 'who': short, 'books': seen_by_all}, ensure_ascii=False, separators=(',', ':'))
-    rev = json.dumps({'v': VERSION, 'books': waiting}, ensure_ascii=False, separators=(',', ':'))
+    # installed apps take a new list only when its number is higher: it rises by itself with every change
+    version = VERSION
+    try:
+        before = json.load(open('catalog/books.json', encoding='utf-8'))
+        waited = json.load(open('catalog/review.json', encoding='utf-8'))
+        same = before['books'] == seen_by_all and waited['books'] == waiting
+        version = max(VERSION, before['v'] if same else before['v'] + 1)
+    except (OSError, ValueError, KeyError):
+        pass
+    out = json.dumps({'v': version, 'who': short, 'books': seen_by_all}, ensure_ascii=False, separators=(',', ':'))
+    rev = json.dumps({'v': version, 'books': waiting}, ensure_ascii=False, separators=(',', ':'))
     for root in ('catalog', 'assets/catalog'):
         open(root + '/books.json', 'w', encoding='utf-8').write(out)
         open(root + '/review.json', 'w', encoding='utf-8').write(rev)
