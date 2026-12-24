@@ -10,7 +10,6 @@ import 'ui/explore.dart';
 import 'ui/home.dart';
 import 'ui/kit.dart';
 import 'ui/library_tab.dart';
-import 'ui/more.dart';
 import 'ui/nav.dart';
 import 'ui/player_ui.dart';
 import 'ui/search.dart';
@@ -143,7 +142,7 @@ class _ShellState extends State<Shell> {
             onNotification: _onScroll,
             child: Navigator(
               key: _nav,
-              onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => _Tabs(key: _tabs, first: _i, onExplore: () => _show(1))),
+              onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => _Tabs(key: _tabs, first: _i, onOpen: _show)),
             ),
           ),
           bottomNavigationBar: SafeArea(
@@ -166,16 +165,16 @@ class _ShellState extends State<Shell> {
 }
 
 class _Tabs extends StatefulWidget {
-  final VoidCallback onExplore;
+  final ValueChanged<int> onOpen;
   final int first;
-  const _Tabs({super.key, required this.onExplore, this.first = 0});
+  const _Tabs({super.key, required this.onOpen, this.first = 0});
   @override
   State<_Tabs> createState() => _TabsState();
 }
 
 class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
   late int _i = widget.first;
-  final _scroll = [for (var i = 0; i < 4; i++) ScrollController()];
+  final _scroll = [for (var i = 0; i < 5; i++) ScrollController()];
   late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 220), value: 1);
 
   void show(int i) {
@@ -203,10 +202,11 @@ class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
         body: FadeTransition(
           opacity: _fade,
           child: IndexedStack(index: _i, children: [
-            HomeTab(onExplore: widget.onExplore, controller: _scroll[0]),
-            ExploreTab(controller: _scroll[1]),
-            LibraryTab(controller: _scroll[2]),
-            MoreTab(controller: _scroll[3]),
+            HomeTab(onOpen: widget.onOpen, controller: _scroll[0]),
+            BooksTab(controller: _scroll[1]),
+            PeopleTab(controller: _scroll[2]),
+            SectionsTab(controller: _scroll[3]),
+            LibraryTab(controller: _scroll[4]),
           ]),
         ),
       );

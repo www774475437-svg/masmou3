@@ -3,20 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/catalog.dart';
-import '../services/player.dart';
 import '../services/store.dart';
 import 'book_page.dart';
 import 'explore.dart';
 import 'kit.dart';
+import 'more.dart';
 import 'pages.dart';
 import 'parts.dart';
 import 'search.dart';
 
 /// The first page: today's goal, where he stopped, a book to begin with, and a shelf for each section.
 class HomeTab extends StatelessWidget {
-  final VoidCallback onExplore;
+  final ValueChanged<int> onOpen;
   final ScrollController controller;
-  const HomeTab({super.key, required this.onExplore, required this.controller});
+  const HomeTab({super.key, required this.onOpen, required this.controller});
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +35,15 @@ class HomeTab extends StatelessWidget {
         final recent = Store.I.recent.where((r) => lib.byId['${r['b']}'] != null && !Store.I.finished(lib.byId['${r['b']}']!)).take(10).toList();
         final first = lib.books.isEmpty ? null : lib.books.first;
         final kitabs = lib.pick(lib.kitabs, 14), sets = lib.pick(lib.sets, 14);
-        void open(int lens) {
-          exploreLens.value = lens;
-          onExplore();
+        final reads = [...lib.reads.where((b) => b.image.isNotEmpty), ...lib.reads.where((b) => b.image.isEmpty)].take(16).toList();
+        void books(int lens) {
+          booksLens.value = lens;
+          onOpen(1);
+        }
+
+        void people(int lens) {
+          peopleLens.value = lens;
+          onOpen(2);
         }
 
         return RefreshIndicator(
@@ -53,6 +59,15 @@ class HomeTab extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                 child: _SearchDoor(onTap: () => push(context, const SearchPage())),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: Row(children: [
+                  _Door(CupertinoIcons.book_fill, 'كتب مقروءة', const Color(0xFF8A5A2B), () => books(0)),
+                  _Door(CupertinoIcons.doc_text_fill, 'شروح', const Color(0xFF1F6FB5), () => books(1)),
+                  _Door(CupertinoIcons.square_stack_fill, 'سلاسل', const Color(0xFF2E8B63), () => books(2)),
+                  _Door(CupertinoIcons.mic_fill, 'المشايخ', const Color(0xFF6B4FA3), () => people(0)),
+                ]),
               ),
               const Padding(padding: EdgeInsets.only(top: 10), child: _GoalCard()),
               if (recent.isNotEmpty) ...[
@@ -72,29 +87,22 @@ class HomeTab extends StatelessWidget {
                 const SectionHead('ابدأ من هنا'),
                 _Featured(first),
               ],
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(children: [
-                  _Figure('${lib.books.length}', 'كتابًا وسلسلة', CupertinoIcons.book),
-                  const SizedBox(width: 10),
-                  _Figure(fig(lib.books.fold<int>(0, (a, b) => a + b.n)), 'مقطعًا', CupertinoIcons.waveform),
-                  const SizedBox(width: 10),
-                  _Figure(fig((lib.books.fold<int>(0, (a, b) => a + b.secs) / 3600).round()), 'ساعة', CupertinoIcons.clock),
-                ]),
-              ),
-              // four places, never mixed: the books, the series, the sheikhs, the sections
+              // the places of the library, never mixed: read aloud, explained, series, sheikhs, sections
+              if (reads.isNotEmpty) ...[
+                SectionHead(kRead, onAll: () => books(0)),
+                Shelf(reads),
+              ],
               if (kitabs.isNotEmpty) ...[
-                SectionHead(kKitabs, onAll: () => open(0)),
-                _Shelf(kitabs),
+                SectionHead(kKitabs, onAll: () => books(1)),
+                Shelf(kitabs),
               ],
               if (sets.isNotEmpty) ...[
-                SectionHead(kSets, onAll: () => open(1)),
-                _Shelf(sets),
+                SectionHead(kSets, onAll: () => books(2)),
+                Shelf(sets),
               ],
-              SectionHead('المشايخ', onAll: () => open(2)),
-              RowsCard(indent: 75, children: [for (final a in lib.authors.take(6)) AuthorTile(a)]),
-              SectionHead('الأقسام', onAll: () => open(3)),
+              SectionHead('المشايخ', onAll: () => people(0)),
+              RowsCard(indent: 75, children: [for (final a in lib.sheikhs.take(6)) AuthorTile(a)]),
+              SectionHead('الأقسام', onAll: () => onOpen(3)),
               const CatGrid(),
             ],
           ),
@@ -102,17 +110,6 @@ class HomeTab extends StatelessWidget {
       },
     );
   }
-}
-
-/// 12,345 → 12,345 with a comma, in the digits 1 2 3.
-String fig(int n) {
-  final s = '$n';
-  final b = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
-    b.write(s[i]);
-  }
-  return b.toString();
 }
 
 class _Head extends StatelessWidget {
@@ -138,7 +135,7 @@ class _Head extends StatelessWidget {
               Text('مكتبة الشروح والكتب الصوتية', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mutedOf(context), height: 1.3)),
             ]),
           ),
-          GlassCircle(CupertinoIcons.chart_bar_alt_fill, tip: 'إحصائياتي', onTap: () => push(context, const StatsPage())),
+          GlassCircle(CupertinoIcons.gear_alt_fill, tip: 'الإعدادات', onTap: () => push(context, const SettingsPage())),
         ]),
       );
 }
@@ -332,76 +329,37 @@ class _Featured extends StatelessWidget {
       );
 }
 
-class _Figure extends StatelessWidget {
-  final String value, label;
+/// A round door under the search, to one of the places of the library.
+class _Door extends StatelessWidget {
   final IconData icon;
-  const _Figure(this.value, this.label, this.icon);
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _Door(this.icon, this.label, this.color, this.onTap);
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(color: isDark(context) ? const Color(0xFF1C1C1E) : Colors.white, borderRadius: BorderRadius.circular(22)),
-          child: Column(children: [
-            Icon(icon, size: 20, color: toneOf(context)),
-            const SizedBox(height: 6),
-            Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.2)),
-            Text(label, style: TextStyle(fontSize: 12, color: mutedOf(context), height: 1.6)),
-          ]),
-        ),
-      );
-}
-
-/// A book standing on a shelf of its section.
-/// A row of covers that slides sideways.
-class _Shelf extends StatelessWidget {
-  final List<Book> books;
-  const _Shelf(this.books);
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 236,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: books.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 14),
-          itemBuilder: (_, i) => _ShelfBook(books[i]),
-        ),
-      );
-}
-
-class _ShelfBook extends StatelessWidget {
-  final Book b;
-  const _ShelfBook(this.b);
-  @override
-  Widget build(BuildContext context) {
-    final p = Store.I.progress(b);
-    final now = Player.I.book?.id == b.id;
-    return Pulse(
-      low: 0.96,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          push(context, BookPage(b));
-        },
-        onLongPress: () => bookMenu(context, null, b),
-        child: SizedBox(
-          width: 116,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark(context) ? 0.4 : 0.16), blurRadius: 12, offset: const Offset(0, 6))],
+        child: Pulse(
+          low: 0.92,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: Column(children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(19),
+                  gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color.lerp(color, Colors.white, 0.16)!, Color.lerp(color, Colors.black, 0.12)!]),
+                ),
+                child: Icon(icon, size: 25, color: Colors.white),
               ),
-              child: BookCover(b, width: 116),
-            ),
-            const SizedBox(height: 9),
-            if (p > 0.001 || now) ...[ProgressLine(Store.I.finished(b) ? 1 : p, height: 3), const SizedBox(height: 5)],
-            Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.4)),
-            Text(shortName(b.who), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mutedOf(context), height: 1.5)),
-          ]),
+              const SizedBox(height: 7),
+              Text(label, maxLines: 1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ]),
+          ),
         ),
-      ),
-    );
-  }
+      );
 }

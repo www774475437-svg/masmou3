@@ -417,6 +417,8 @@ def main(src):
     ids_file = os.path.join(here, 'ids.json')
     ids = json.load(open(ids_file, encoding='utf-8')) if os.path.exists(ids_file) else {}
     taken = set(ids.values())
+    cf = os.path.join(here, 'covers.json')
+    covers = json.load(open(cf, encoding='utf-8')) if os.path.exists(cf) else {}
     books = []
     os.makedirs('catalog/b', exist_ok=True)
     os.makedirs('assets/catalog/b', exist_ok=True)
@@ -463,7 +465,7 @@ def main(src):
         chapters, seen = [], {}
         for f in files:
             # a scrap of a few seconds is not a recording
-            if secs_of(f) < 5:
+            if secs_of(f) < 5 or (ov.get('not') and ov['not'] in f['name']):
                 continue
             t = clean(f.get('title'), f['name'], title) or 'المقطع %d' % (len(chapters) + 1)
             chapters.append([t, f['name'], secs_of(f), int(f.get('size') or 0)])
@@ -487,6 +489,8 @@ def main(src):
             if ov['so'] == 2:
                 # the number stands between brackets in the middle of the file's name
                 num = lambda c: int(re.search(r'[\[({]\s*(\d+)', c[1]).group(1))
+            elif ov['so'] == 3:
+                num = lambda c: int(re.search(r'\d+', c[1]).group())
             else:
                 num = lambda c: int(re.search(r'\d+', c[0]).group())
             chapters.sort(key=num)
@@ -497,6 +501,18 @@ def main(src):
             # the numbers in the names are pages, not tapes
             for i, c in enumerate(chapters):
                 c[0] = 'المجلس %d' % (i + 1)
+        if 'r' in ov:
+            if len(chapters) == 1:
+                chapters[0][0] = 'الكتاب كاملًا'
+            elif any(re.fullmatch(r'الشريط \d+', c[0]) for c in chapters):
+                # the words after the number in the file's name say what is read in it
+                for i, c in enumerate(chapters):
+                    if not re.fullmatch(r'الشريط \d+', c[0]):
+                        continue
+                    stem = re.sub(r'\.(lite|mp3|m4a)', '', c[1].split('/')[-1], flags=re.I).replace('_', ' ')
+                    stem = stem.split('»')[-1] if '»' in stem else re.split(r'\d+', stem, maxsplit=1)[-1]
+                    stem = re.sub(r'^[\s\-.،:(]+|[\s\-.،(]+$', '', re.sub(r'\s+', ' ', stem))
+                    c[0] = stem[:120] if len(re.findall(r'[ء-ي]', stem)) > 5 else 'المجلس %d' % (i + 1)
         # the same words on many recordings: a number tells them apart
         counts = {}
         for c in chapters:
@@ -530,13 +546,19 @@ def main(src):
             b['h'] = 1
         if ov.get('q'):
             b['q'] = 1
+        if 'r' in ov:
+            b['r'] = ov['r']  # read aloud, and by whom when he is known
+        if ov.get('g'):
+            b['g'] = ov['g']  # the subject of a book that stands in the section of the read books
+        if covers.get(ident):
+            b['im'] = covers[ident]
         books.append(b)
     json.dump(ids, open(ids_file, 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
     books.sort(key=lambda b: -b['p'])
     # two works of one sheikh under one name: a number tells them apart
     names = {}
     for b in books:
-        names.setdefault((b['a'], b['t']), []).append(b)
+        names.setdefault((b['a'], b['t'], 'r' in b), []).append(b)
     for same in names.values():
         if len(same) > 1:
             shown = [b for b in same if not b.get('h') and not b.get('q')]

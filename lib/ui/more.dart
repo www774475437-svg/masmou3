@@ -16,22 +16,20 @@ const kVersion = '1.0';
 const kTelegram = 'https://t.me/alhsaar4';
 
 /// The last page: his numbers, the look, how the player behaves, what is kept, and about the app.
-class MoreTab extends StatelessWidget {
-  final ScrollController controller;
-  const MoreTab({super.key, required this.controller});
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([Store.I, Downloads.I, Library.I]),
         builder: (context, _) {
           final s = Store.I;
-          final top = MediaQuery.of(context).padding.top;
-          return ListView(
-            controller: controller,
+          return Scaffold(
+            appBar: AppBar(title: const Text('الإعدادات')),
+            body: ListView(
             physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            padding: EdgeInsets.only(top: top, bottom: barRoom(context) + 150),
+            padding: EdgeInsets.only(top: 8, bottom: barRoom(context) + 150),
             children: [
-              const PageHead(title: 'المزيد'),
               GroupCard(children: [
                 GroupTile(
                   icon: CupertinoIcons.chart_bar_alt_fill,
@@ -190,6 +188,7 @@ class MoreTab extends StatelessWidget {
                   ]),
                 ),
             ],
+            ),
           );
         },
       );

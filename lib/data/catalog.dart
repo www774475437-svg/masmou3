@@ -54,7 +54,11 @@ class Book {
 
   /// Kept out of sight, or waiting for the owner's eye; both are seen in the review mode only.
   final bool hidden, doubt;
-  late final String key = norm('$title $who $cat $matn');
+
+  /// A book of the scholars read aloud, not explained; by whom, its subject, and the printed cover.
+  final bool read;
+  final String reader, subject, image;
+  late final String key = norm('$title $who $cat $matn $reader $subject');
   List<Chapter>? chapters;
   Book.from(Map<String, dynamic> m)
       : id = '${m['id']}',
@@ -70,10 +74,17 @@ class Book {
         rank = (m['p'] as num?)?.toInt() ?? 0,
         series = m['k'] == 's',
         hidden = m['h'] == 1,
-        doubt = m['q'] == 1;
+        doubt = m['q'] == 1,
+        read = m.containsKey('r') || m['c'] == kRead,
+        reader = '${m['r'] ?? ''}',
+        subject = '${m['g'] ?? ''}',
+        image = '${m['im'] ?? ''}';
 
   String urlOf(Chapter c) => c.file.startsWith('http') ? c.file : '$base/${Uri.encodeComponent(c.file)}';
 }
+
+/// The section of the books read aloud.
+const kRead = 'الكتب المقروءة';
 
 /// A sheikh or a reader, with what is his in the library.
 class Author {
@@ -83,6 +94,7 @@ class Author {
   int get secs => books.fold(0, (a, b) => a + b.secs);
   int get lessons => books.fold(0, (a, b) => a + b.n);
   List<Book> get kitabs => [for (final b in books) if (!b.series) b];
+  bool get teaches => books.any((b) => !b.read);
   List<Book> get sets => [for (final b in books) if (b.series) b];
 }
 
@@ -97,7 +109,24 @@ class Library extends ChangeNotifier {
   List<Book> books = [];
 
   /// The two kinds, each in its own list and never mixed: books that are listened to, and series.
-  List<Book> kitabs = [], sets = [];
+  /// And the books read aloud, apart from those explained.
+  List<Book> kitabs = [], sets = [], reads = [];
+
+  /// Those who read the books, each with what he read.
+  final List<Author> readers = [];
+  List<Author> get sheikhs => [for (final a in authors) if (a.teaches) a];
+  List<Author> get writers => [for (final a in authors) if (!a.teaches) a];
+
+  /// Books like this one: of the same subject first by the same man, then by others.
+  List<Book> like(Book b) {
+    final sub = b.subject.isEmpty ? b.cat : b.subject;
+    final near = [for (final x in books) if (x.id != b.id && x.series == b.series && (x.cat == sub || x.subject == sub)) x];
+    final words = norm(b.title).split(' ').where((w) => w.length > 3 && w != 'كتاب').toSet();
+    int score(Book x) => (x.who == b.who ? 3 : 0) + (x.read == b.read ? 1 : 0) + 4 * norm(x.title).split(' ').where(words.contains).length;
+    final at = {for (var i = 0; i < near.length; i++) near[i].id: i};
+    near.sort((x, y) => score(y) != score(x) ? score(y).compareTo(score(x)) : at[x.id]!.compareTo(at[y.id]!));
+    return near.take(14).toList();
+  }
 
   /// A sheikh's name as it is said in a narrow place.
   final Map<String, String> short = {};
@@ -215,7 +244,8 @@ class Library extends ChangeNotifier {
     for (final b in books) {
       b.chapters = old[b.id]?.chapters;
     }
-    kitabs = [for (final b in books) if (!b.series) b];
+    kitabs = [for (final b in books) if (!b.series && !b.read) b];
+    reads = [for (final b in books) if (b.read) b];
     sets = [for (final b in books) if (b.series) b];
     short.clear();
     final names = data['who'];
@@ -224,9 +254,11 @@ class Library extends ChangeNotifier {
       ..clear()
       ..addEntries(books.map((b) => MapEntry(b.id, b)));
     byCat.clear();
-    final who = <String, Author>{};
+    final who = <String, Author>{}, voice = <String, Author>{};
     for (final b in books) {
       byCat.putIfAbsent(b.cat, () => []).add(b);
+      if (b.subject.isNotEmpty && b.subject != b.cat) byCat.putIfAbsent(b.subject, () => []).add(b);
+      if (b.reader.isNotEmpty) voice.putIfAbsent(b.reader, () => Author(b.reader)).books.add(b);
       who.putIfAbsent(b.who, () => Author(b.who)).books.add(b);
     }
     cats = byCat.keys.toList()
@@ -234,6 +266,9 @@ class Library extends ChangeNotifier {
         final x = order.indexOf(a), y = order.indexOf(b);
         return (x < 0 ? 99 : x).compareTo(y < 0 ? 99 : y);
       });
+    readers
+      ..clear()
+      ..addAll(voice.values.toList()..sort((a, b) => b.books.length.compareTo(a.books.length)));
     authors
       ..clear()
       ..addAll(who.values.toList()..sort((a, b) => b.books.length.compareTo(a.books.length)));

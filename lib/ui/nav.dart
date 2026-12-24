@@ -23,9 +23,10 @@ class NavBar extends StatefulWidget {
 
   static const List<(IconData, String)> items = [
     (CupertinoIcons.house_fill, 'الرئيسية'),
+    (CupertinoIcons.book_fill, 'الكتب'),
+    (CupertinoIcons.mic_fill, 'المشايخ'),
     (CupertinoIcons.square_grid_2x2_fill, 'الأقسام'),
     (CupertinoIcons.bookmark_fill, 'مكتبتي'),
-    (CupertinoIcons.ellipsis_circle_fill, 'المزيد'),
   ];
 
   @override
@@ -53,7 +54,7 @@ class _NavBarState extends State<NavBar> {
     final cur = widget.selected;
     final live = _drag != null;
 
-    Widget glass(Widget child, double r) => Glass(radius: r, tint: 0.8, child: child);
+    Widget glass(Widget child, double r) => Glass(radius: r, thick: true, child: child);
 
     Widget addCircle({double size = 62}) => Tooltip(
           message: 'بحث',
@@ -105,7 +106,7 @@ class _NavBarState extends State<NavBar> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(items[i].$2,
-                      maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w600, color: on ? tone : idle)),
+                      maxLines: 1, style: TextStyle(fontSize: 11.2, fontWeight: on ? FontWeight.w700 : FontWeight.w600, color: on ? tone : idle)),
                 ),
               ]),
             ),
@@ -186,8 +187,8 @@ class _NavBarState extends State<NavBar> {
           ]),
         ),
       ),
-      const SizedBox(width: 10),
-      addCircle(),
+      const SizedBox(width: 8),
+      addCircle(size: 58),
     ]);
 
     final small = SizedBox(

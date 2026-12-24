@@ -6,6 +6,7 @@ import '../services/player.dart';
 import '../services/store.dart';
 import 'book_page.dart';
 import 'explore.dart';
+import 'more.dart';
 import 'pages.dart';
 import 'player_ui.dart';
 import 'search.dart';
@@ -63,10 +64,11 @@ Future<void> seedShots() async {
 Future<void> openShot(BuildContext context, NavigatorState nav) async {
   final shot = _q['shot'] ?? '';
   final lib = Library.I;
-  exploreLens.value = int.tryParse(_q['lens'] ?? '0') ?? 0;
+  booksLens.value = int.tryParse(_q['lens'] ?? '0') ?? 0;
+  peopleLens.value = booksLens.value;
   if (_q['review'] == '1') await lib.setReview(true);
   if (shot.isEmpty || lib.books.isEmpty) return;
-  final b = lib.books[int.tryParse(_q['book'] ?? '0') ?? 0];
+  final b = lib.byId[_q['id']] ?? lib.books[int.tryParse(_q['book'] ?? '0') ?? 0];
   await Future<void>.delayed(const Duration(milliseconds: 300));
   if (!context.mounted) return;
   Widget? page;
@@ -77,6 +79,8 @@ Future<void> openShot(BuildContext context, NavigatorState nav) async {
       page = CatPage(lib.cats[int.tryParse(_q['cat'] ?? '0') ?? 0]);
     case 'author':
       page = AuthorPage(lib.authors[int.tryParse(_q['who'] ?? '0') ?? 0]);
+    case 'settings':
+      page = const SettingsPage();
     case 'stats':
       page = const StatsPage();
     case 'search':
@@ -85,6 +89,11 @@ Future<void> openShot(BuildContext context, NavigatorState nav) async {
       page = const PrivacyPage();
   }
   if (page != null) nav.push(MaterialPageRoute(builder: (_) => page!));
+  if (shot == 'chapters' && context.mounted) {
+    nav.push(MaterialPageRoute(builder: (_) => BookPage(b)));
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (context.mounted) showChapters(nav.context, b);
+  }
   if (shot == 'mini' || shot == 'player') {
     final ch = await lib.chaptersOf(b);
     await Player.I.open(b, ch, 11, from: 718, play: false);

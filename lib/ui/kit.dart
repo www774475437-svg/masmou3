@@ -189,7 +189,10 @@ class Glass extends StatelessWidget {
   final double radius;
   final double tint;
   final bool lifted;
-  const Glass({super.key, required this.child, this.radius = 28, this.tint = 1, this.lifted = true});
+
+  /// Thicker glass, for the bars that lie over the covers of books.
+  final bool thick;
+  const Glass({super.key, required this.child, this.radius = 28, this.tint = 1, this.lifted = true, this.thick = false});
   @override
   Widget build(BuildContext context) {
     final dark = isDark(context);
@@ -214,7 +217,9 @@ class Glass extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: dark
+                colors: thick
+                    ? (dark ? const [Color(0xE63A3A3C), Color(0xE62C2C2E)] : const [Color(0xF2FFFFFF), Color(0xE8FFFFFF)])
+                    : dark
                     ? [Colors.white.withValues(alpha: 0.16 * tint), Colors.white.withValues(alpha: 0.07 * tint)]
                     : [Colors.white.withValues(alpha: (0.82 * tint).clamp(0.0, 1.0)), Colors.white.withValues(alpha: (0.62 * tint).clamp(0.0, 1.0))],
               ),
@@ -309,7 +314,7 @@ class CrystalBack extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: dark
+                    colors: dark
                     ? [Colors.white.withValues(alpha: 0.18), Colors.white.withValues(alpha: 0.09)]
                     : [Colors.white.withValues(alpha: 0.86), Colors.white.withValues(alpha: 0.64)],
               ),
@@ -1051,16 +1056,17 @@ class SearchPill extends StatelessWidget {
   final String hint;
   final ValueChanged<String> onChanged;
   final bool autofocus;
-  const SearchPill({super.key, required this.controller, required this.hint, required this.onChanged, this.autofocus = true});
+  const SearchPill({super.key, required this.controller, required this.hint, required this.onChanged, this.autofocus = false, this.fill});
+  final Color? fill;
   @override
   Widget build(BuildContext context) {
     final dark = isDark(context);
     return Container(
       height: 48,
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF1C1C1E) : Colors.white,
+        color: fill ?? (dark ? const Color(0xFF1C1C1E) : Colors.white),
         borderRadius: BorderRadius.circular(24),
-        boxShadow: dark ? null : const [BoxShadow(color: Color(0x14000000), blurRadius: 14, offset: Offset(0, 4))],
+        boxShadow: dark || fill != null ? null : const [BoxShadow(color: Color(0x14000000), blurRadius: 14, offset: Offset(0, 4))],
       ),
       padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
       child: Row(children: [

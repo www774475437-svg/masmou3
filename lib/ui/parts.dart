@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -239,81 +243,273 @@ class _BarsState extends State<Bars> with SingleTickerProviderStateMixin {
   return (CupertinoIcons.headphones, const Color(0xFF4A4A4F));
 }
 
-/// The cover of a book: drawn, not a picture. A deep cloth colour, a thin frame, and the name
-/// written in the middle, the way old bound books are.
+/// The cover of a book. The printed book's own cover when there is one; until it comes, and for the
+/// rest, a bound cover is drawn: cloth, a tooled gold frame, and the name in a medallion.
 class BookCover extends StatelessWidget {
   final Book b;
   final double width;
   const BookCover(this.b, {super.key, this.width = 120});
   @override
   Widget build(BuildContext context) {
-    final c = lookOf(b.cat).$2;
+    final drawn = _DrawnCover(b, width: width);
+    if (b.image.isEmpty) return drawn;
     final h = width * 1.42;
-    const gold = Color(0xFFE6CF9A);
-    return Container(
-      width: width,
-      height: h,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(width * 0.085),
-        gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color.lerp(c, Colors.white, 0.10)!, c, Color.lerp(c, Colors.black, 0.28)!]),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(width * 0.06),
+      child: SizedBox(
+        width: width,
+        height: h,
+        child: Stack(fit: StackFit.expand, children: [
+          drawn,
+          if (kIsWeb)
+            Image.network(b.image, fit: BoxFit.cover, webHtmlElementStrategy: WebHtmlElementStrategy.prefer, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+          else
+            CachedNetworkImage(
+              imageUrl: b.image,
+              fit: BoxFit.cover,
+              memCacheWidth: (width * MediaQuery.of(context).devicePixelRatio).round().clamp(80, 480),
+              fadeInDuration: const Duration(milliseconds: 220),
+              placeholder: (_, __) => const SizedBox.shrink(),
+              errorWidget: (_, __, ___) => const SizedBox.shrink(),
+            ),
+        ]),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(children: [
-        // the spine: a darker band on the binding side
-        PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: width * 0.07, color: Colors.black.withValues(alpha: 0.16))),
-        Positioned.fill(
-          child: Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(width * 0.13, width * 0.075, width * 0.075, width * 0.075),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: gold.withValues(alpha: 0.75), width: width > 90 ? 1.1 : 0.8),
-                borderRadius: BorderRadius.circular(width * 0.045),
-              ),
+    );
+  }
+}
+
+/// The cloth of a book: every section has a family of deep colours, and a book keeps its own always.
+Color clothOf(Book b) {
+  final c = lookOf(b.subject.isEmpty ? b.cat : b.subject).$2;
+  final n = b.id.codeUnits.fold<int>(7, (a, x) => (a * 31 + x) & 0x3fffffff);
+  final h = HSLColor.fromColor(c);
+  return h.withHue((h.hue + const [0, -14, 12, 24, -26][n % 5]) % 360).withLightness((h.lightness + const [0.0, -0.05, 0.03, -0.08][(n >> 4) % 4]).clamp(0.12, 0.34)).toColor();
+}
+
+class _DrawnCover extends StatelessWidget {
+  final Book b;
+  final double width;
+  const _DrawnCover(this.b, {required this.width});
+  @override
+  Widget build(BuildContext context) {
+    final h = width * 1.42;
+    final words = b.title.replaceAllMapped(RegExp(r'\s*\(([^)]+)\)'), (m) => '\n${m[1]}').replaceAll(': ', '\n');
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(width * 0.06),
+      child: CustomPaint(
+        size: Size(width, h),
+        painter: _Binding(clothOf(b), fine: width > 70),
+        child: SizedBox(
+          width: width,
+          height: h,
+          child: Column(children: [
+            SizedBox(height: h * 0.2),
+            SizedBox(
+              height: h * 0.38,
               child: Padding(
-                padding: EdgeInsets.all(width * 0.035),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: gold.withValues(alpha: 0.35), width: 0.7),
-                    borderRadius: BorderRadius.circular(width * 0.03),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: width * 0.06, vertical: width * 0.08),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            b.title.replaceAllMapped(RegExp(r'\s*\((الشرح [^)]+)\)'), (m) => '\n${m[1]}').replaceAll(': ', '\n'),
-                            textAlign: TextAlign.center,
-                            maxLines: 5,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(
-                                fontFamily: 'Ruqaa',
-                                fontSize: width * (b.title.length > 34 ? 0.118 : (b.title.length > 20 ? 0.14 : 0.17)),
-                                height: 1.5,
-                                color: const Color(0xFFF7EBCF)),
-                          ),
-                        ),
-                      ),
-                      if (width >= 84) ...[
-                        Container(width: width * 0.2, height: 1, color: gold.withValues(alpha: 0.6)),
-                        SizedBox(height: width * 0.04),
-                        Text(shortName(b.who),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: TextScaler.noScaling,
-                            style: TextStyle(fontSize: width * 0.082, fontWeight: FontWeight.w700, color: gold.withValues(alpha: 0.95), height: 1.3)),
-                      ],
-                    ]),
+                padding: EdgeInsetsDirectional.only(start: width * 0.22, end: width * 0.16),
+                child: Center(
+                  child: Text(
+                    words,
+                    textAlign: TextAlign.center,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(fontFamily: 'Ruqaa', fontSize: width * (b.title.length > 34 ? 0.095 : (b.title.length > 18 ? 0.115 : 0.142)), height: 1.45, color: const Color(0xFFFBEFD0)),
                   ),
                 ),
               ),
             ),
-          ),
+            SizedBox(height: h * 0.115),
+            if (width >= 70)
+              Padding(
+                padding: EdgeInsetsDirectional.only(start: width * 0.2, end: width * 0.14),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(shortName(b.who),
+                      maxLines: 1,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(fontSize: width * 0.085, fontWeight: FontWeight.w700, color: const Color(0xFFE6CF9A), height: 1.3)),
+                ),
+              ),
+          ]),
         ),
-      ]),
+      ),
     );
   }
+}
+
+class _Binding extends CustomPainter {
+  final Color cloth;
+  final bool fine;
+  const _Binding(this.cloth, {required this.fine});
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    final all = Offset.zero & s;
+    canvas.drawRect(all, Paint()..shader = LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color.lerp(cloth, Colors.white, 0.10)!, cloth, Color.lerp(cloth, Colors.black, 0.38)!]).createShader(all));
+    // the spine stands on the right, the side an Arabic book is bound on
+    final sp = w * 0.085;
+    canvas.drawRect(Rect.fromLTWH(w - sp, 0, sp, h), Paint()..color = Colors.black.withValues(alpha: 0.22));
+    canvas.drawRect(Rect.fromLTWH(w - sp - w * 0.012, 0, w * 0.012, h), Paint()..color = Colors.white.withValues(alpha: 0.13));
+    const gold = Color(0xFFDDBE7A);
+    Paint line(double t, [double a = 1]) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = t
+      ..color = gold.withValues(alpha: a);
+    final f = Rect.fromLTRB(w * 0.055, w * 0.055, w - sp - w * 0.055, h - w * 0.055);
+    canvas.drawRect(f, line(w * 0.014));
+    final g = f.deflate(w * 0.032);
+    canvas.drawRect(g, line(w * 0.006, 0.7));
+    if (fine) {
+      // a chain of small lozenges runs between the two lines
+      final p = Paint()..color = gold.withValues(alpha: 0.75);
+      final m = f.deflate(w * 0.016), r = w * 0.0085, step = w * 0.046;
+      void dot(double x, double y) => canvas.drawPath(
+          Path()
+            ..moveTo(x, y - r)
+            ..lineTo(x + r, y)
+            ..lineTo(x, y + r)
+            ..lineTo(x - r, y)
+            ..close(),
+          p);
+      final nx = (m.width / step).round(), ny = (m.height / step).round();
+      for (var i = 0; i <= nx; i++) {
+        dot(m.left + m.width * i / nx, m.top);
+        dot(m.left + m.width * i / nx, m.bottom);
+      }
+      for (var i = 1; i < ny; i++) {
+        dot(m.left, m.top + m.height * i / ny);
+        dot(m.right, m.top + m.height * i / ny);
+      }
+    }
+    // a quarter flower in each corner
+    for (final (cx, cy, a) in [(g.left, g.top, 0.0), (g.right, g.top, math.pi / 2), (g.right, g.bottom, math.pi), (g.left, g.bottom, -math.pi / 2)]) {
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.rotate(a);
+      for (final (rad, al) in [(0.17, 0.10), (0.12, 0.16)]) {
+        final q = Path()
+          ..moveTo(0, 0)
+          ..lineTo(w * rad, 0)
+          ..quadraticBezierTo(w * rad * 0.62, w * rad * 0.14, w * rad * 0.52, w * rad * 0.52)
+          ..quadraticBezierTo(w * rad * 0.14, w * rad * 0.62, 0, w * rad)
+          ..close();
+        canvas.drawPath(q, Paint()..color = gold.withValues(alpha: al));
+        canvas.drawPath(q, line(w * 0.006, 0.8));
+      }
+      canvas.restore();
+    }
+    // the medallion the name is written in, pointed above and below
+    final c = Rect.fromLTRB(g.left + w * 0.045, h * 0.18, g.right - w * 0.045, h * 0.60);
+    Path plate(Rect c) {
+      final mx = c.center.dx, k = c.height * 0.17;
+      return Path()
+        ..moveTo(mx, c.top)
+        ..cubicTo(mx + w * 0.05, c.top + k * 0.75, c.right - w * 0.13, c.top + k * 0.45, c.right - w * 0.07, c.top + k)
+        ..quadraticBezierTo(c.right, c.top + k * 1.25, c.right, c.top + k * 1.9)
+        ..lineTo(c.right, c.bottom - k * 1.9)
+        ..quadraticBezierTo(c.right, c.bottom - k * 1.25, c.right - w * 0.07, c.bottom - k)
+        ..cubicTo(c.right - w * 0.13, c.bottom - k * 0.45, mx + w * 0.05, c.bottom - k * 0.75, mx, c.bottom)
+        ..cubicTo(mx - w * 0.05, c.bottom - k * 0.75, c.left + w * 0.13, c.bottom - k * 0.45, c.left + w * 0.07, c.bottom - k)
+        ..quadraticBezierTo(c.left, c.bottom - k * 1.25, c.left, c.bottom - k * 1.9)
+        ..lineTo(c.left, c.top + k * 1.9)
+        ..quadraticBezierTo(c.left, c.top + k * 1.25, c.left + w * 0.07, c.top + k)
+        ..cubicTo(c.left + w * 0.13, c.top + k * 0.45, mx - w * 0.05, c.top + k * 0.75, mx, c.top)
+        ..close();
+    }
+
+    final hsl = HSLColor.fromColor(cloth);
+    final inner = (hsl.hue < 30 || hsl.hue > 330) ? const Color(0xFF123B33) : const Color(0xFF5E1A1C);
+    canvas.drawPath(plate(c), Paint()..color = inner);
+    canvas.drawPath(plate(c), line(w * 0.013));
+    canvas.drawPath(plate(c.deflate(w * 0.024)), line(w * 0.005, 0.65));
+    // a short rule under the author's name
+    canvas.drawLine(Offset(g.center.dx - w * 0.11, h * 0.79), Offset(g.center.dx + w * 0.11, h * 0.79), line(w * 0.006, 0.7));
+  }
+
+  @override
+  bool shouldRepaint(_Binding o) => o.cloth != cloth || o.fine != fine;
+}
+
+/// A cover with its name under it, for the grids and the shelves.
+class BookCell extends StatelessWidget {
+  final Book b;
+  final double width;
+  const BookCell(this.b, {super.key, required this.width});
+  @override
+  Widget build(BuildContext context) {
+    final p = Store.I.progress(b);
+    final done = Store.I.finished(b);
+    return Pulse(
+      low: 0.96,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          push(context, BookPage(b));
+        },
+        onLongPress: () => bookMenu(context, null, b),
+        child: SizedBox(
+          width: width,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(width * 0.06),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark(context) ? 0.45 : 0.2), blurRadius: 12, offset: const Offset(0, 6))],
+              ),
+              child: Stack(children: [
+                BookCover(b, width: width),
+                if (done) const PositionedDirectional(top: 5, end: 5, child: Icon(CupertinoIcons.checkmark_circle_fill, size: 20, color: kGreen)),
+              ]),
+            ),
+            const SizedBox(height: 8),
+            if (p > 0.001 && !done) ...[ProgressLine(p, height: 3), const SizedBox(height: 4)],
+            Text(b.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, height: 1.4)),
+            Text(shortName(b.who), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.8, color: mutedOf(context), height: 1.5)),
+            if (b.hidden || b.doubt) ReviewMarks(b),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of covers that slides sideways.
+class Shelf extends StatelessWidget {
+  final List<Book> books;
+  const Shelf(this.books, {super.key});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 118 * 1.42 + (Library.I.review ? 108 : 84),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: books.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 14),
+          itemBuilder: (_, i) => BookCell(books[i], width: 118),
+        ),
+      );
+}
+
+/// Covers in rows of three (more on a wide screen), each built only when it is reached.
+class BookGrid extends StatelessWidget {
+  final List<Book> books;
+  const BookGrid(this.books, {super.key});
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(builder: (context, c) {
+        const gap = 14.0, side = 16.0;
+        final n = (c.crossAxisExtent / 128).floor().clamp(3, 6);
+        final w = (c.crossAxisExtent - side * 2 - gap * (n - 1)) / n;
+        return SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: side),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: n, crossAxisSpacing: gap, mainAxisSpacing: 16, mainAxisExtent: w * 1.42 + (Library.I.review ? 104 : 76)),
+            itemCount: books.length,
+            itemBuilder: (_, i) => BookCell(books[i], width: w),
+          ),
+        );
+      });
 }
 
 /// «ابن عثيمين» from «محمد بن صالح العثيمين»: the name people know him by.
@@ -385,7 +581,8 @@ class BookTile extends StatelessWidget {
                   Text('${(p * 100).round().clamp(1, 99)}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: mutedOf(context))),
                 ])
               else
-                Text('${lessonsOf(b.n)} · ${hoursOf(b.secs)}', style: TextStyle(fontSize: 12.5, color: mutedOf(context))),
+                Text(b.reader.isEmpty ? '${lessonsOf(b.n)} · ${hoursOf(b.secs)}' : 'بصوت ${b.reader} · ${hoursOf(b.secs)}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: mutedOf(context))),
             ]),
           ),
           const SizedBox(width: 6),
@@ -458,7 +655,7 @@ class KindHead extends StatelessWidget {
       );
 }
 
-const kKitabs = 'الكتب الصوتية';
+const kKitabs = 'شروح الكتب';
 const kSets = 'السلاسل والمجموعات';
 
 /// One sheikh in a list.

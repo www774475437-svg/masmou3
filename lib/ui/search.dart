@@ -24,7 +24,7 @@ class _SearchPageState extends State<SearchPage> {
   int _kind = 0;
   Timer? _wait;
 
-  static const _kinds = ['الكل', 'الكتب الصوتية', 'السلاسل', 'المشايخ', 'الأقسام', 'المقاطع'];
+  static const _kinds = ['الكل', 'الكتب', 'السلاسل', 'المشايخ', 'الأقسام', 'المقاطع'];
   static const _try = ['التوحيد', 'رياض الصالحين', 'الصلاة', 'الصيام', 'الحج', 'النكاح', 'البيوع', 'طلب العلم', 'التفسير', 'الإخلاص'];
 
   @override
@@ -60,7 +60,7 @@ class _SearchPageState extends State<SearchPage> {
 
     final books = q.isEmpty ? <Book>[] : lib.books.where((b) => hit(b.key)).toList();
     final kitabs = [for (final b in books) if (!b.series) b], sets = [for (final b in books) if (b.series) b];
-    final authors = q.isEmpty ? <Author>[] : lib.authors.where((a) => hit(norm('${a.name} ${shortName(a.name)}'))).toList();
+    final authors = q.isEmpty ? <Author>[] : [...lib.authors, ...lib.readers].where((a) => hit(norm('${a.name} ${shortName(a.name)}'))).toList();
     final cats = q.isEmpty ? <String>[] : lib.cats.where((c) => hit(norm(c))).toList();
     final chapters = <(Book, Chapter)>[];
     var more = false;
@@ -88,7 +88,7 @@ class _SearchPageState extends State<SearchPage> {
         titleSpacing: 0,
         title: Padding(
           padding: const EdgeInsetsDirectional.only(end: 16),
-          child: SearchPill(controller: _ctl, hint: 'ابحث عن كتاب أو شيخ أو باب', onChanged: _set),
+          child: SearchPill(autofocus: true, controller: _ctl, hint: 'ابحث عن كتاب أو شيخ أو باب', onChanged: _set),
         ),
       ),
       body: ListView(
@@ -142,7 +142,7 @@ class _SearchPageState extends State<SearchPage> {
                 child: Nothing(CupertinoIcons.search, lib.allRead ? 'لم نجد شيئًا بهذه الكلمات.\nجرّب كلمة أقصر أو اسم الكتاب.' : 'لم نجد في أسماء الكتب.\nيُبحث الآن في أسماء المقاطع…'),
               ),
             if ((_kind == 0 || _kind == 1) && kitabs.isNotEmpty) ...[
-              SectionHead('$kKitabs (${kitabs.length})'),
+              SectionHead('الكتب (${kitabs.length})'),
               RowsCard(children: [for (final b in kitabs.take(_kind == 1 ? 150 : 6)) BookTile(b)]),
             ],
             if ((_kind == 0 || _kind == 2) && sets.isNotEmpty) ...[

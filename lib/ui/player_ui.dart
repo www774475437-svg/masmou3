@@ -34,7 +34,7 @@ class MiniPlayer extends StatelessWidget {
               low: 0.98,
               child: Glass(
                 radius: 24,
-                tint: 0.92,
+                thick: true,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(24),
                   onTap: () => openPlayer(context),
@@ -110,7 +110,7 @@ class _ResumeStrip extends StatelessWidget {
         low: 0.98,
         child: Glass(
           radius: 24,
-          tint: 0.92,
+          thick: true,
           child: InkWell(
             borderRadius: BorderRadius.circular(24),
             onTap: () => playBook(context, b),
